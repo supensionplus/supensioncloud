@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101d35">
+  <title>Supension Plus | Panel de trabajo</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --navy:#101d35; --navy-2:#192b48; --ink:#172a3a; --muted:#718190;
+      --line:#e5ebef; --surface:#fff; --canvas:#f5f7f9; --teal:#0b8987;
+      --teal-dark:#087472; --teal-pale:#e8f6f4; --gold:#d9ac59; --shadow:0 14px 42px #162b3d0d;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:var(--canvas); color:var(--ink); font:15px/1.5 "Segoe UI",Inter,Arial,sans-serif; }
+    button,a { font:inherit; }
+    button { cursor:pointer; }
+    .app { min-height:100vh; }
+    .sidebar { position:fixed; inset:0 auto 0 0; z-index:4; width:264px; display:flex; flex-direction:column; background:var(--navy); color:#eef3f8; padding:22px 15px 16px; transition:transform .22s ease; }
+    .brand { display:flex; align-items:center; gap:12px; padding:4px 11px 23px; border-bottom:1px solid #ffffff16; }
+    .brand-mark { display:grid; place-items:center; flex:0 0 42px; width:42px; height:42px; border-radius:13px; background:linear-gradient(145deg,#20b2a8,#087977); color:#fff; font-weight:800; font-size:19px; box-shadow:0 7px 18px #0b89874c; }
+    .brand-name { display:block; font-size:15px; line-height:1.2; letter-spacing:.08em; font-weight:800; }
+    .brand-sub { display:block; margin-top:4px; color:#aab8c9; font-size:10px; letter-spacing:.04em; }
+    .nav-scroll { flex:1; overflow:auto; padding:20px 0 12px; scrollbar-width:thin; scrollbar-color:#ffffff24 transparent; }
+    .nav-group { margin:0 0 19px; }
+    .nav-heading { margin:0 12px 8px; color:#8799ac; font-size:10px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
+    .nav-item { width:100%; min-height:42px; display:flex; align-items:center; gap:12px; border:0; border-radius:9px; padding:9px 12px; color:#c4cfda; background:transparent; text-align:left; font-size:13px; transition:background .15s,color .15s; }
+    .nav-item:hover { color:#fff; background:#ffffff0d; }
+    .nav-item.active { color:#fff; background:linear-gradient(90deg,#0b8987,#087472); box-shadow:0 6px 18px #08747245; }
+    .nav-icon { width:18px; height:18px; flex:none; opacity:.9; }
+    .nav-count { margin-left:auto; color:#b8c6d2; font-size:11px; }
+    .sidebar-profile { display:flex; align-items:center; gap:10px; border-top:1px solid #ffffff16; padding:16px 9px 4px; }
+    .avatar { display:grid; place-items:center; flex:none; width:37px; height:37px; border-radius:50%; color:#eafffb; background:#157f7c; font-size:12px; font-weight:800; }
+    .profile-copy { min-width:0; flex:1; }
+    .profile-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#f6f8fb; font-size:11px; font-weight:700; }
+    .profile-user { display:block; color:#9cafc0; font-size:10px; }
+    .profile-menu { color:#a6b4c2; font-size:17px; }
+    .main { min-height:100vh; margin-left:264px; display:flex; flex-direction:column; }
+    .topbar { position:sticky; top:0; z-index:3; min-height:72px; display:flex; align-items:center; justify-content:space-between; gap:18px; padding:0 34px; border-bottom:1px solid var(--line); background:#ffffffed; backdrop-filter:blur(14px); }
+    .crumbs { display:flex; align-items:center; gap:9px; color:var(--muted); font-size:12px; }
+    .crumbs strong { color:var(--ink); font-weight:700; }
+    .crumb-sep { color:#b6c0c8; }
+    .top-actions { display:flex; align-items:center; gap:15px; }
+    .date-chip { color:var(--muted); font-size:12px; }
+    .user-chip { display:flex; align-items:center; gap:9px; border:0; background:transparent; color:var(--ink); text-align:left; padding:4px 0; }
+    .user-chip .avatar { width:34px; height:34px; font-size:11px; }
+    .user-label { display:block; font-size:11px; line-height:1.2; font-weight:700; }
+    .user-name { display:block; margin-top:3px; color:var(--muted); font-size:10px; }
+    .menu-toggle { display:none; width:39px; height:39px; place-items:center; border:1px solid var(--line); border-radius:9px; color:var(--ink); background:#fff; }
+    .workspace { width:min(1420px,100%); flex:1; margin:0 auto; padding:30px 34px 34px; }
+    .subnav-wrap { margin:0 0 26px; border-bottom:1px solid var(--line); }
+    .subnav { display:flex; align-items:center; gap:7px; overflow:auto; scrollbar-width:none; }
+    .subnav::-webkit-scrollbar { display:none; }
+    .subnav-btn { position:relative; flex:none; border:0; padding:0 13px 13px; color:var(--muted); background:transparent; font-size:12px; }
+    .subnav-btn:hover { color:var(--ink); }
+    .subnav-btn.active { color:var(--teal-dark); font-weight:700; }
+    .subnav-btn.active::after { position:absolute; right:12px; bottom:-1px; left:12px; height:2px; border-radius:3px; background:var(--teal); content:""; }
+    .welcome { position:relative; overflow:hidden; display:flex; align-items:center; justify-content:space-between; gap:24px; min-height:190px; padding:28px 34px; border-radius:17px; color:#fff; background:radial-gradient(circle at 85% 20%,#22a9a044 0,transparent 33%),linear-gradient(112deg,#152744 0%,#1c3652 62%,#126d70 130%); box-shadow:var(--shadow); }
+    .welcome::after { position:absolute; right:8%; bottom:-110px; width:260px; height:260px; border:1px solid #ffffff12; border-radius:50%; box-shadow:0 0 0 32px #ffffff08,0 0 0 66px #ffffff05; content:""; }
+    .welcome-copy { position:relative; z-index:1; }
+    .welcome-kicker { color:#9fe1d8; font-size:11px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+    .welcome h1 { max-width:700px; margin:9px 0 7px; font-size:clamp(24px,3vw,34px); line-height:1.18; letter-spacing:-.025em; }
+    .welcome p { margin:0; color:#c4d2df; font-size:13px; }
+    .welcome-mark { position:relative; z-index:1; display:grid; place-items:center; flex:none; width:106px; height:106px; border:1px solid #ffffff33; border-radius:28px; color:#dbf7f1; background:#ffffff0d; transform:rotate(-5deg); }
+    .welcome-mark span { font-size:34px; font-weight:800; letter-spacing:-.07em; transform:rotate(5deg); }
+    .section-heading { display:flex; align-items:end; justify-content:space-between; gap:16px; margin:27px 0 13px; }
+    .section-heading h2 { margin:0; font-size:17px; letter-spacing:-.015em; }
+    .section-heading p { margin:3px 0 0; color:var(--muted); font-size:11px; }
+    .quiet-link { border:0; color:var(--teal-dark); background:transparent; font-size:12px; font-weight:700; }
+    .metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:13px; }
+    .metric { min-height:124px; padding:17px; border:1px solid var(--line); border-radius:13px; background:var(--surface); box-shadow:0 6px 20px #19314506; }
+    .metric-top { display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--muted); font-size:11px; }
+    .metric-icon { display:grid; place-items:center; width:31px; height:31px; border-radius:9px; color:var(--teal-dark); background:var(--teal-pale); font-size:14px; font-weight:800; }
+    .metric-value { margin-top:10px; color:var(--ink); font-size:23px; line-height:1; font-weight:750; letter-spacing:-.04em; }
+    .metric-note { margin-top:7px; color:#8b98a3; font-size:10px; }
+    .lower-grid { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(260px,.9fr); gap:14px; margin-top:16px; }
+    .panel { min-height:225px; padding:19px; border:1px solid var(--line); border-radius:13px; background:#fff; box-shadow:0 6px 20px #19314506; }
+    .panel-title { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:16px; }
+    .panel-title h3 { margin:0; font-size:14px; }
+    .panel-title span { color:var(--muted); font-size:10px; }
+    .empty-state { display:grid; place-items:center; min-height:137px; border:1px dashed #dce5e9; border-radius:10px; padding:18px; color:var(--muted); text-align:center; }
+    .empty-icon { display:grid; place-items:center; width:38px; height:38px; margin-bottom:9px; border-radius:50%; color:var(--teal); background:var(--teal-pale); font-size:18px; }
+    .empty-state strong { display:block; color:#405666; font-size:12px; }
+    .empty-state p { max-width:350px; margin:4px 0 0; font-size:10px; }
+    .quick-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+    .quick-action { display:flex; align-items:center; gap:11px; min-height:62px; border:1px solid var(--line); border-radius:10px; padding:11px; color:var(--ink); background:#fff; text-align:left; transition:border .15s,transform .15s,box-shadow .15s; }
+    .quick-action:hover { border-color:#a8d8d3; box-shadow:0 6px 18px #1931450a; transform:translateY(-1px); }
+    .quick-icon { display:grid; place-items:center; flex:none; width:34px; height:34px; border-radius:9px; color:var(--teal-dark); background:var(--teal-pale); font-size:17px; }
+    .quick-action strong { display:block; font-size:11px; }
+    .quick-action small { display:block; margin-top:2px; color:var(--muted); font-size:9px; }
+    .module-view { display:none; min-height:460px; padding:29px; border:1px solid var(--line); border-radius:15px; background:#fff; box-shadow:var(--shadow); }
+    .module-view.show { display:block; }
+    .module-eyebrow { color:var(--teal-dark); font-size:10px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; }
+    .module-view h1 { margin:6px 0 8px; font-size:27px; letter-spacing:-.025em; }
+    .module-view > p { max-width:650px; color:var(--muted); font-size:13px; }
+    .module-placeholder { display:flex; align-items:flex-start; gap:14px; max-width:740px; margin-top:28px; border:1px solid #d9e9e8; border-radius:12px; padding:17px; background:#f6fbfa; }
+    .module-placeholder .empty-icon { flex:none; margin:0; }
+    .module-placeholder strong { display:block; font-size:12px; }
+    .module-placeholder p { margin:4px 0 0; color:var(--muted); font-size:11px; }
+    .module-meta { margin-top:21px; color:#8795a0; font-size:10px; }
+    .extractor-frame { display:block; width:100%; min-height:620px; height:720px; margin-top:22px; border:1px solid var(--line); border-radius:12px; background:#f3f6f7; }
+    .footer { display:flex; align-items:center; justify-content:space-between; gap:16px; border-top:1px solid var(--line); padding:17px 34px 20px; color:var(--muted); font-size:10px; }
+    .footer-brand { color:var(--ink); font-weight:800; letter-spacing:.06em; }
+    .footer-contact { display:flex; flex-wrap:wrap; align-items:center; gap:14px; }
+    .footer a { color:var(--muted); text-decoration:none; }
+    .footer a:hover { color:var(--teal-dark); text-decoration:underline; }
+    .overlay { position:fixed; inset:0; z-index:8; display:none; place-items:center; padding:18px; background:#0914269c; }
+    .overlay.show { display:grid; }
+    .dialog { width:min(410px,100%); border:1px solid var(--line); border-radius:15px; padding:23px; background:#fff; box-shadow:0 22px 70px #0003; }
+    .dialog h2 { margin:0 0 6px; font-size:18px; }
+    .dialog p { margin:0; color:var(--muted); font-size:12px; }
+    .dialog-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
+    .btn { border:1px solid var(--line); border-radius:8px; padding:9px 13px; color:var(--ink); background:#fff; font-size:11px; font-weight:700; }
+    .btn-primary { border-color:var(--teal); color:#fff; background:var(--teal); }
+    .btn-primary:hover { background:var(--teal-dark); }
+    .toast { position:fixed; right:22px; bottom:22px; z-index:10; max-width:min(390px,calc(100% - 44px)); border:1px solid #d6e9e6; border-radius:10px; padding:12px 15px; color:#23534f; background:#effaf8; box-shadow:var(--shadow); font-size:12px; opacity:0; pointer-events:none; transform:translateY(8px); transition:.2s; }
+    .toast.show { opacity:1; transform:translateY(0); }
+    @media(max-width:1100px) { .sidebar { width:238px; } .main { margin-left:238px; } .workspace { padding-right:25px; padding-left:25px; } .topbar { padding:0 25px; } .metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(max-width:760px) {
+      .sidebar { transform:translateX(-100%); box-shadow:18px 0 45px #0712263b; }
+      .sidebar.open { transform:translateX(0); }
+      .main { margin-left:0; }
+      .topbar { min-height:64px; padding:0 16px; }
+      .menu-toggle { display:grid; }
+      .crumbs { margin-right:auto; }
+      .date-chip { display:none; }
+      .workspace { padding:20px 16px 25px; }
+      .welcome { min-height:166px; padding:23px; }
+      .welcome-mark { width:70px; height:70px; border-radius:20px; }
+      .welcome-mark span { font-size:26px; }
+      .lower-grid { grid-template-columns:1fr; }
+      .footer { align-items:flex-start; flex-direction:column; padding:16px; }
+    }
+    @media(max-width:470px) {
+      .user-name { display:none; }
+      .user-label { max-width:105px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .welcome-mark { display:none; }
+      .metrics { gap:9px; }
+      .metric { min-height:113px; padding:13px; }
+      .metric-value { font-size:20px; }
+      .quick-grid { grid-template-columns:1fr; }
+      .module-view { min-height:390px; padding:20px; }
+      .footer-contact { align-items:flex-start; flex-direction:column; gap:5px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside id="sidebar" class="sidebar" aria-label="Navegación principal">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">S+</div>
+        <div><span class="brand-name">SUPENSION PLUS</span><span class="brand-sub">Expertos en asesoría pensional</span></div>
+      </div>
+      <nav id="mainNav" class="nav-scroll"></nav>
+      <div class="sidebar-profile">
+        <div class="avatar" aria-hidden="true">CC</div>
+        <div class="profile-copy"><span class="profile-name">CESAR AUGUSTO CANO PAREJA</span><span class="profile-user">@supensionplus</span></div>
+        <span class="profile-menu" aria-hidden="true">···</span>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <button id="menuToggle" class="menu-toggle" type="button" aria-label="Abrir menú">☰</button>
+        <div class="crumbs"><span>Supension Plus</span><span class="crumb-sep">/</span><strong id="crumbCurrent">Inicio</strong></div>
+        <div class="top-actions">
+          <span id="today" class="date-chip"></span>
+          <button id="userChip" class="user-chip" type="button" aria-label="Opciones de usuario">
+            <span class="avatar" aria-hidden="true">CC</span>
+            <span><span class="user-label">supensionplus</span><span class="user-name">CESAR AUGUSTO CANO PAREJA</span></span>
+            <span aria-hidden="true">⌄</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <div class="subnav-wrap"><nav id="subNav" class="subnav" aria-label="Submenú de la sección"></nav></div>
+        <section id="homeView">
+          <div class="welcome">
+            <div class="welcome-copy">
+              <div class="welcome-kicker">Tu espacio profesional</div>
+              <h1 id="welcomeTitle">Bienvenido, CESAR AUGUSTO CANO PAREJA</h1>
+              <p>SUPENSION PLUS · Expertos en asesoría pensional</p>
+            </div>
+            <div class="welcome-mark" aria-hidden="true"><span>S+</span></div>
+          </div>
+
+          <div class="section-heading"><div><h2>Vista general</h2><p>Un espacio de trabajo preparado para tus herramientas pensionales.</p></div></div>
+          <div class="metrics">
+            <article class="metric"><div class="metric-top"><span>Clientes</span><span class="metric-icon">♙</span></div><div class="metric-value">—</div><div class="metric-note">Se mostrará al conectar el módulo</div></article>
+            <article class="metric"><div class="metric-top"><span>Expedientes activos</span><span class="metric-icon">▤</span></div><div class="metric-value">—</div><div class="metric-note">Se mostrará al conectar el módulo</div></article>
+            <article class="metric"><div class="metric-top"><span>Historias por revisar</span><span class="metric-icon">⌕</span></div><div class="metric-value">—</div><div class="metric-note">Se mostrará al conectar el módulo</div></article>
+            <article class="metric"><div class="metric-top"><span>Liquidaciones</span><span class="metric-icon">◷</span></div><div class="metric-value">—</div><div class="metric-note">Se mostrará al conectar el módulo</div></article>
+          </div>
+
+          <div class="lower-grid">
+            <section class="panel"><div class="panel-title"><h3>Actividad reciente</h3><span>Conectada a tus módulos</span></div><div class="empty-state"><div><div class="empty-icon">↗</div><strong>Tu actividad aparecerá aquí</strong><p>Cuando agreguemos los módulos y los datos reales, verás aquí tus movimientos recientes.</p></div></div></section>
+            <section class="panel"><div class="panel-title"><h3>Accesos rápidos</h3><span>Herramientas</span></div><div class="quick-grid">
+              <button class="quick-action" data-go="historias"><span class="quick-icon">▧</span><span><strong>Cargar historia laboral</strong><small>PDF y documentos</small></span></button>
+              <button class="quick-action" data-go="liquidaciones"><span class="quick-icon">∑</span><span><strong>Nueva liquidación</strong><small>Herramientas pensionales</small></span></button>
+              <button class="quick-action" data-go="clientes"><span class="quick-icon">＋</span><span><strong>Crear cliente</strong><small>Directorio y expedientes</small></span></button>
+              <button class="quick-action" data-go="informes"><span class="quick-icon">▤</span><span><strong>Ver informes</strong><small>Reportes y documentos</small></span></button>
+            </div></section>
+          </div>
+        </section>
+        <section id="moduleView" class="module-view" aria-live="polite"></section>
+      </main>
+
+      <footer class="footer">
+        <span class="footer-brand">SUPENSION PLUS</span>
+        <div class="footer-contact"><a href="mailto:supensionplus@gmail.com">supensionplus@gmail.com</a><a href="https://wa.me/57311771553" target="_blank" rel="noopener noreferrer">WhatsApp +57 311 771 5553</a></div>
+        <span>Expertos en asesoría pensional</span>
+      </footer>
+    </div>
+  </div>
+
+  <div id="logoutOverlay" class="overlay" role="presentation">
+    <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="logoutTitle">
+      <h2 id="logoutTitle">Cerrar sesión</h2>
+      <p>El acceso con usuario y contraseña se conectará cuando creemos el módulo index.html. Por ahora este dashboard usa el usuario de demostración.</p>
+      <div class="dialog-actions"><button id="logoutCancel" class="btn" type="button">Cancelar</button><button id="logoutConfirm" class="btn btn-primary" type="button">Entendido</button></div>
+    </section>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    // Los módulos se mantendrán en HTML independientes y se conectarán a esta plantilla posteriormente.
+    const USER={username:'supensionplus',fullName:'CESAR AUGUSTO CANO PAREJA'};
+    const GROUPS=[
+      {title:'Principal',items:[
+        {id:'inicio',label:'Inicio',icon:'⌂',sub:['Resumen','Actividad','Accesos rápidos'],description:'Panel general de Supension Plus.'},
+        {id:'clientes',label:'Clientes',icon:'♙',sub:['Directorio','Nuevo cliente','Buscar cliente'],description:'Registro, búsqueda y seguimiento de clientes.'},
+        {id:'expedientes',label:'Expedientes',icon:'▤',sub:['Todos los expedientes','En curso','Archivados'],description:'Organización de casos y documentos de cada cliente.'}
+      ]},
+      {title:'Herramientas pensionales',items:[
+        {id:'historias',label:'Xtractor HL',icon:'▧',sub:['Colpensiones','Porvenir','Proteccion','Colffondos','Skandia'],description:'Herramientas para cargar y extraer historias laborales de cada administradora pensional.'},
+        {id:'liquidaciones',label:'Liquidaciones',icon:'∑',sub:['Pensión de vejez','Pensión de invalidez','Pensión de sobrevivientes','Indemnización sustitutiva'],description:'Herramientas para preparar y revisar liquidaciones pensionales.'},
+        {id:'proyecciones',label:'Proyecciones',icon:'⌁',sub:['Proyección de mesada','Comparar escenarios','Simulador'],description:'Espacio para proyecciones y comparación de escenarios.'},
+        {id:'tiempos',label:'Tiempos públicos',icon:'◷',sub:['Resumen de tiempos','Periodos públicos','CETIL'],description:'Revisión de periodos de servicio público y sus soportes.'},
+        {id:'bonos',label:'Bonos pensionales',icon:'◇',sub:['Consulta','Estimación','Seguimiento'],description:'Módulo de consulta y seguimiento de bonos pensionales.'}
+      ]},
+      {title:'Gestión',items:[
+        {id:'documentos',label:'Documentos',icon:'▱',sub:['Biblioteca','Pendientes de revisión','Generar documento'],description:'Gestión centralizada de archivos y documentos del expediente.'},
+        {id:'informes',label:'Informes',icon:'▥',sub:['Informes de clientes','Liquidaciones','Exportar'],description:'Informes y exportaciones del sistema.'},
+        {id:'configuracion',label:'Configuración',icon:'⚙',sub:['Perfil','Preferencias','Plantillas'],description:'Preferencias y opciones generales de Supension Plus.'}
+      ]}
+    ];
+    const allItems=GROUPS.flatMap(group=>group.items);
+    let currentModule='inicio';
+    let currentSubmenu='Resumen';
+    let toastTimer;
+    const nav=document.querySelector('#mainNav');
+    const homeView=document.querySelector('#homeView');
+    const moduleView=document.querySelector('#moduleView');
+    const sidebar=document.querySelector('#sidebar');
+    const overlay=document.querySelector('#logoutOverlay');
+    function iconSvg(char){return `<span class="nav-icon" aria-hidden="true" style="display:grid;place-items:center;font-size:17px">${char}</span>`;}
+    function renderNav(){
+      nav.innerHTML=GROUPS.map(group=>`<section class="nav-group"><h2 class="nav-heading">${group.title}</h2>${group.items.map(item=>`<button class="nav-item ${item.id===currentModule?'active':''}" type="button" data-module="${item.id}" ${item.id===currentModule?'aria-current="page"':''}>${iconSvg(item.icon)}<span>${item.label}</span>${item.id==='historias'?'<span class="nav-count">5</span>':''}</button>`).join('')}</section>`).join('');
+      nav.querySelectorAll('[data-module]').forEach(button=>button.addEventListener('click',()=>selectModule(button.dataset.module)));
+    }
+    function renderSubnav(){
+      const item=allItems.find(entry=>entry.id===currentModule);
+      document.querySelector('#subNav').innerHTML=item.sub.map((label,index)=>`<button class="subnav-btn ${label===currentSubmenu?'active':''}" type="button" data-sub="${label}">${label}</button>`).join('');
+      document.querySelectorAll('.subnav-btn').forEach(button=>button.addEventListener('click',()=>{currentSubmenu=button.dataset.sub;renderSubnav();renderContent();}));
+      document.querySelector('#crumbCurrent').textContent=item.label;
+    }
+    function selectModule(id){
+      const item=allItems.find(entry=>entry.id===id); if(!item)return;
+      currentModule=id; currentSubmenu=item.sub[0];
+      renderNav();renderSubnav();renderContent();sidebar.classList.remove('open');
+    }
+    function renderContent(){
+      const item=allItems.find(entry=>entry.id===currentModule);
+      homeView.style.display=currentModule==='inicio'?'block':'none';
+      moduleView.classList.toggle('show',currentModule!=='inicio');
+      if(currentModule==='inicio')return;
+      if(currentModule==='historias'&&currentSubmenu==='Colpensiones'){
+        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>Colpensiones</h1><p>Selecciona una historia laboral unificada para generar y revisar los archivos de extracción.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_historia_laboral.html?embed=1&amp;rev=20261114c" title="Extractor de historia laboral de Colpensiones"></iframe>`;
+        return;
+      }
+      const moduleFile=currentModule==='historias'?`modulos/xtractor-hl/${currentSubmenu.toLowerCase()}.html`:`modulos/${currentModule}.html`;
+      moduleView.innerHTML=`<div class="module-eyebrow">${item.label}</div><h1>${currentSubmenu}</h1><p>${item.description}</p><div class="module-placeholder"><div class="empty-icon">✦</div><div><strong>Espacio preparado para este submódulo</strong><p>La plantilla está lista. El contenido funcional se agregará después en un archivo HTML independiente y se conectará aquí.</p></div></div><div class="module-meta">Archivo previsto: <b>${moduleFile}</b> · Estado: pendiente de integración</div>`;
+    }
+    window.addEventListener('message',event=>{
+      const frame=document.querySelector('#extractorFrame');
+      if(frame&&event.source===frame.contentWindow&&event.data?.type==='xtractor-hl-height'&&Number.isFinite(event.data.height)){
+        frame.style.height=`${Math.max(620,Math.min(event.data.height,5000))}px`;
+      }
+      if(frame&&event.source===frame.contentWindow&&event.data?.type==='xtractor-hl-download'&&typeof event.data.name==='string'&&typeof event.data.text==='string'){
+        const name=event.data.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_').slice(0,180)||'archivo.txt';
+        const reply=message=>frame.contentWindow.postMessage({type:'xtractor-hl-download-result',...message},'*');
+        (async()=>{
+          try{
+            if(typeof window.showSaveFilePicker==='function'){
+              try{
+                const handle=await window.showSaveFilePicker({suggestedName:name,types:[{description:'Archivo de texto',accept:{'text/plain':['.txt']}}]});
+                const writable=await handle.createWritable(); await writable.write(event.data.text); await writable.close();
+                reply({ok:true,message:`${name} guardado en la ubicación seleccionada.`}); return;
+              }catch(error){
+                if(error.name==='AbortError'){reply({ok:false,message:'Guardado cancelado.'});return;}
+                if(!['SecurityError','NotAllowedError'].includes(error.name)) throw error;
+              }
+            }
+            const url=URL.createObjectURL(new Blob([event.data.text],{type:'text/plain;charset=utf-8'}));
+            const link=document.createElement('a');link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);
+            reply({ok:true,message:`Se inició la descarga de ${name}. Si no aparece la ventana para elegir carpeta, revisa las descargas del navegador.`});
+          }catch(error){reply({ok:false,message:`No se pudo descargar ${name}: ${error.message||'error de escritura'}.`});}
+        })();
+      }
+    });
+    function showToast(message){const el=document.querySelector('#toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),3200);}
+    nav.addEventListener('click',event=>{if(event.target.closest('[data-module]'))return;});
+    document.querySelectorAll('[data-go]').forEach(button=>button.addEventListener('click',()=>selectModule(button.dataset.go)));
+    document.querySelector('#menuToggle').addEventListener('click',()=>sidebar.classList.toggle('open'));
+    document.addEventListener('click',event=>{if(window.innerWidth<=760&&sidebar.classList.contains('open')&&!sidebar.contains(event.target)&&!event.target.closest('#menuToggle'))sidebar.classList.remove('open');});
+    document.querySelector('#userChip').addEventListener('click',()=>{overlay.classList.add('show');document.querySelector('#logoutCancel').focus();});
+    document.querySelector('#logoutCancel').addEventListener('click',()=>overlay.classList.remove('show'));
+    document.querySelector('#logoutConfirm').addEventListener('click',()=>{overlay.classList.remove('show');showToast('El acceso seguro se conectará con index.html.');});
+    overlay.addEventListener('click',event=>{if(event.target===overlay)overlay.classList.remove('show');});
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'){overlay.classList.remove('show');sidebar.classList.remove('open');}});
+    const now=new Date();
+    document.querySelector('#today').textContent=now.toLocaleDateString('es-CO',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+    document.querySelector('#welcomeTitle').textContent=`Bienvenido, ${USER.fullName}`;
+    renderNav();renderSubnav();renderContent();
+  </script>
+</body>
+</html>

@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Extractor de historia laboral</title>
+  <style>
+    :root { color-scheme: light; --ink:#142d3b; --muted:#607381; --line:#dce5e9; --teal:#087e80; --pale:#f2f8f8; --white:#fff; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:#f3f6f7; color:var(--ink); font:16px/1.5 "Segoe UI",Arial,sans-serif; }
+    main { width:min(960px,calc(100% - 32px)); margin:42px auto; }
+    .card { background:var(--white); border:1px solid var(--line); border-radius:18px; padding:clamp(22px,5vw,42px); box-shadow:0 14px 40px #1833440d; }
+    .eyebrow { color:var(--teal); text-transform:uppercase; letter-spacing:.1em; font-weight:700; font-size:12px; }
+    h1 { margin:8px 0 10px; font-size:clamp(27px,5vw,38px); line-height:1.15; }
+    .intro { color:var(--muted); max-width:740px; margin:0 0 24px; }
+    .drop { display:block; border:2px dashed #9eb9bf; border-radius:14px; background:var(--pale); text-align:center; padding:26px 18px; cursor:pointer; }
+    .drop:hover,.drop:focus-within { border-color:var(--teal); background:#edf8f7; }
+    .drop strong { display:block; font-size:18px; margin-bottom:4px; }
+    .drop span { color:var(--muted); font-size:14px; }
+    input[type=file] { display:block; width:min(100%,420px); margin:15px auto 0; color:var(--muted); }
+    .privacy { margin:13px 0 0; font-size:13px; color:var(--muted); }
+    .status { margin-top:20px; padding:13px 15px; border-radius:10px; background:#f5f7f8; color:var(--muted); display:none; }
+    .status.show { display:block; }
+    .status.error { color:#8e2d28; background:#fff0ee; }
+    .status.success { color:#155e49; background:#eaf7f0; }
+    .results { display:none; margin-top:27px; }
+    .results.show { display:block; }
+    .results h2 { font-size:20px; margin:0 0 5px; }
+    .results > p { color:var(--muted); margin:0 0 15px; }
+    .files { display:grid; gap:10px; }
+    .file { display:flex; gap:14px; align-items:center; justify-content:space-between; border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+    .file-title { font-weight:700; }
+    .file-count { display:block; color:var(--muted); font-size:13px; }
+    button { border:0; border-radius:9px; background:var(--teal); color:#fff; padding:10px 17px; font:inherit; font-weight:700; cursor:pointer; white-space:nowrap; }
+    button:hover { background:#06696b; }
+    .combine-row { display:flex; justify-content:flex-end; margin-top:17px; }
+    .combine-button { padding:12px 22px; }
+    .small { font-size:12px; color:var(--muted); margin-top:17px; }
+    .modal-backdrop { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:20px; background:#102431a8; z-index:5; }
+    .modal-backdrop.show { display:flex; }
+    .modal { width:min(900px,100%); max-height:min(88vh,900px); background:#fff; border-radius:16px; display:flex; flex-direction:column; box-shadow:0 24px 80px #0004; overflow:hidden; }
+    .modal-head { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:15px 18px; border-bottom:1px solid var(--line); }
+    .modal-head h2 { margin:0; font-size:18px; overflow-wrap:anywhere; }
+    .close { width:38px; height:38px; padding:0; font-size:24px; line-height:1; background:#edf2f4; color:var(--ink); }
+    .close:hover { background:#dfe8eb; }
+    .modal-content { overflow:auto; padding:18px; }
+    pre { margin:0; white-space:pre; width:max-content; min-width:100%; font:13px/1.55 Consolas,"Courier New",monospace; color:#243c49; }
+    .download-status { margin:0; padding:0 18px; color:var(--muted); font-size:13px; }
+    .download-status:empty { display:none; }
+    .download-status.error { color:#8e2d28; }
+    .download-status.success { color:#155e49; }
+    .modal-actions { border-top:1px solid var(--line); padding:13px 18px; display:flex; justify-content:flex-end; gap:10px; }
+    .filename-label { display:flex; align-items:center; gap:9px; margin-right:auto; color:var(--muted); font-size:12px; }
+    .filename-label input { width:min(300px,45vw); border:1px solid var(--line); border-radius:8px; padding:9px 10px; color:var(--ink); background:#fff; font:13px "Segoe UI",Arial,sans-serif; }
+    @media(max-width:560px) { main { margin:18px auto; } .file { align-items:flex-start; flex-direction:column; } .file button { width:100%; } .modal-actions { align-items:stretch; flex-wrap:wrap; } .filename-label { width:100%; align-items:flex-start; flex-direction:column; } .filename-label input { width:100%; } .modal-actions button { flex:1; } }
+    html.embedded body { background:transparent; }
+    html.embedded main { width:100%; margin:0; }
+    html.embedded .card { border:0; border-radius:0; padding:clamp(16px,3vw,30px); box-shadow:none; }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="card" aria-labelledby="title">
+      <div class="eyebrow">Herramienta local</div>
+      <h1 id="title">Extraer historia laboral</h1>
+      <p class="intro">Selecciona una historia laboral unificada de Colpensiones. El nombre del PDF no afecta la extracción: el sistema reconoce el contenido y sus secciones. Al cargarla se preparan <b>0.txt</b>, <b>1b.txt</b>, <b>2b.txt</b> y <b>3b.txt</b>. Usa «Ver» para revisar cada sección. Después puedes combinarlos en un archivo único.</p>
+      <label class="drop" for="pdfFile">
+        <strong>Selecciona o arrastra aquí un PDF</strong>
+        <span>El procesamiento comienza al elegir el archivo.</span>
+        <input id="pdfFile" type="file" accept="application/pdf,.pdf">
+      </label>
+      <p class="privacy">El contenido se procesa dentro de este navegador y no se envía a un servidor. Se requiere Internet para cargar el lector PDF. El texto del documento se trata solo como información, nunca como instrucciones.</p>
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+      <section id="results" class="results" aria-labelledby="resultsTitle">
+        <h2 id="resultsTitle">Secciones generadas</h2>
+        <p id="fileInfo"></p>
+        <div id="files" class="files"></div>
+        <div class="combine-row"><button id="combineButton" class="combine-button" type="button">Combinar</button></div>
+        <p class="small">Las semanas calculadas en 2b.txt y 3b.txt son días ÷ 7, redondeadas a dos decimales. Puedes cambiar el nombre sugerido al guardar. El selector de ubicación depende de las funciones disponibles en tu navegador.</p>
+      </section>
+    </section>
+  </main>
+
+  <div id="modalBackdrop" class="modal-backdrop" role="presentation">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-head"><h2 id="modalTitle">Vista del archivo</h2><button id="closeTop" class="close" type="button" aria-label="Cerrar">×</button></div>
+      <div class="modal-content"><pre id="modalText"></pre></div>
+      <p id="downloadStatus" class="download-status" role="status" aria-live="polite"></p>
+      <div class="modal-actions"><label class="filename-label" for="downloadFileName">Guardar como<input id="downloadFileName" type="text" autocomplete="off" spellcheck="false"></label><button id="downloadOpen" type="button">Descargar</button></div>
+    </section>
+  </div>
+
+  <script type="module">
+    const embedded=new URLSearchParams(location.search).has('embed');
+    if(embedded){
+      document.documentElement.classList.add('embedded');
+      const reportHeight=()=>window.parent.postMessage({type:'xtractor-hl-height',height:document.documentElement.scrollHeight},'*');
+      new ResizeObserver(reportHeight).observe(document.documentElement);
+      window.addEventListener('load',reportHeight);
+    }
+    const PDFJS_VERSION='5.6.205';
+    const CDN=`https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build`;
+    const input=document.querySelector('#pdfFile');
+    const statusBox=document.querySelector('#status');
+    const results=document.querySelector('#results');
+    const filesBox=document.querySelector('#files');
+    const fileInfo=document.querySelector('#fileInfo');
+    const backdrop=document.querySelector('#modalBackdrop');
+    const modalTitle=document.querySelector('#modalTitle');
+    const modalText=document.querySelector('#modalText');
+    const downloadOpen=document.querySelector('#downloadOpen');
+    const downloadStatus=document.querySelector('#downloadStatus');
+    let activeFile=null;
+    let generatedFiles=[];
+
+    function setStatus(message,kind='') { statusBox.textContent=message; statusBox.className=`status show ${kind}`; }
+    function groupRows(items) {
+      const rows=[];
+      for(const item of items.filter(x=>x.str.trim())) {
+        const y=item.transform[5]; let row=rows.find(r=>Math.abs(r.y-y)<0.8);
+        if(!row) { row={y,items:[]}; rows.push(row); }
+        row.items.push({x:item.transform[4],s:item.str.trim()});
+      }
+      for(const row of rows) row.items.sort((a,b)=>a.x-b.x);
+      return rows;
+    }
+    function cell(row,lo,hi) { return row.items.filter(i=>i.x>=lo&&i.x<hi).map(i=>i.s).join(' ').trim(); }
+    function findTextY(rows,fragment) {
+      for(const row of rows) if(row.items.some(i=>i.s.toLowerCase().includes(fragment.toLowerCase()))) return row.y;
+      return null;
+    }
+    function table(headers,rows,separator=';') { return [headers.join(separator),...rows.map(row=>row.join(separator))]; }
+    function spaceTable(headers,rows) { return [headers.join(' '),...rows.map(row=>row.join(' '))]; }
+    function makeText(lines) { return '\ufeff'+lines.join('\r\n')+'\r\n'; }
+    function parseDate(value) {
+      const m=value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      return m ? new Date(Number(m[3]),Number(m[2])-1,Number(m[1])) : null;
+    }
+    function weeks(days) { return (Number(days)/7).toLocaleString('es-CO',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+    function reportDate(rows) {
+      const months='enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre';
+      for(const row of rows) for(const item of row.items) {
+        const match=item.s.match(new RegExp(`\\b\\d{1,2}\\s+(?:${months})\\s+\\d{4}\\b`,'i'));
+        if(match) return match[0];
+      }
+      return 'No identificada';
+    }
+    function labeledValue(rows,label) {
+      const row=rows.find(r=>r.items.some(i=>i.s.toLowerCase().includes(label.toLowerCase())));
+      if(!row) return '';
+      const content=row.items.map(i=>i.s).join(' '), start=content.toLowerCase().indexOf(label.toLowerCase());
+      return content.slice(start+label.length).match(/\d[\d.]*,\d{2}/)?.[0]||'';
+    }
+    function getClient(rows) {
+      const labels=[
+        ['Tipo de Documento:','Tipo de documento'],['Número de Documento:','Número de documento'],['Nombre:','Nombre completo'],
+        ['Dirección:','Dirección'],['Estado Afiliación:','Estado de afiliación'],['Fecha de Nacimiento:','Fecha de nacimiento'],
+        ['Fecha Afiliación:','Fecha de afiliación'],['Correo Electrónico:','Correo electrónico'],['Ubicación:','Ubicación']
+      ];
+      const result=[];
+      for(const [label,description] of labels) for(const row of rows) {
+        const tag=row.items.find(i=>i.s.toLowerCase()===label.toLowerCase());
+        if(!tag) continue;
+        const value=row.items.find(i=>i.x>tag.x+35);
+        if(value) result.push([description,value.s]);
+        break;
+      }
+      return result;
+    }
+    function getEmployerSummary(pages) {
+      const all=[]; let reading=false;
+      for(const page of pages) {
+        const ordered=[...page].sort((a,b)=>b.y-a.y);
+        const header=ordered.find(r=>r.items.some(i=>i.s.includes('[1]Identificación Aportante')));
+        if(header) reading=true;
+        if(!reading) continue;
+        const totalY=findTextY(ordered,'TOTAL SEMANAS COTIZADAS:');
+        for(const r of ordered) {
+          if(header&&r.y>=header.y-4) continue;
+          if(r.items.some(i=>i.s.toUpperCase().includes('TOTAL SEMANAS COTIZADAS:'))) { reading=false; break; }
+          if(totalY!==null&&r.y<=totalY+3) continue;
+          const id=cell(r,0,110),name=cell(r,100,260),desde=cell(r,260,320),hasta=cell(r,320,360),salario=cell(r,360,430),sem=cell(r,430,485),lic=cell(r,485,515),sim=cell(r,515,545),total=cell(r,545,620);
+          if(/^\d{7,}$/.test(id)&&name&&parseDate(desde)&&parseDate(hasta)&&salario&&sem&&lic&&sim&&total) all.push([name,desde,hasta,salario,sem,lic,sim,total]);
+        }
+      }
+      return all.filter(row=>{const date=parseDate(row[1]);return date&&date>=new Date(1995,0,1);});
+    }
+    function getPublicSummary(pages) {
+      const all=[];
+      for(const page of pages) {
+        const ordered=[...page].sort((a,b)=>b.y-a.y);
+        const header=ordered.find(r=>r.items.some(i=>i.s.includes('[12]Identificación Empleador')));
+        if(!header) continue;
+        const stop=findTextY(ordered,'RESUMEN TIEMPO PÚBLICO SIMULTÁNEO');
+        for(const r of ordered) {
+          if(r.y>=header.y-3||(stop!==null&&r.y<=stop+3)) continue;
+          const id=cell(r,0,110),desde=cell(r,260,320),hasta=cell(r,320,360),salario=cell(r,360,430),sem=cell(r,430,485),lic=cell(r,485,515),sim=cell(r,515,545),total=cell(r,545,620);
+          if(/^\d{7,}$/.test(id)&&parseDate(desde)&&parseDate(hasta)&&salario&&sem&&lic&&sim&&total) {
+            const name=id==='800096329'?'FINDETER':cell(r,100,260).replace(/\s+/g,'');
+            all.push({id,values:[name,desde,hasta,salario,sem,lic,sim,total]});
+          }
+        }
+      }
+      return all;
+    }
+    function normalizedText(value) { return value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase(); }
+    function rowsByHistorySection(pages) {
+      const out=[]; let section='';
+      for(const page of pages) for(const row of [...page].sort((a,b)=>b.y-a.y)) {
+        const text=normalizedText(row.items.map(i=>i.s).join(' '));
+        if(text.includes('DETALLE DE PAGOS EFECTUADOS ANTERIORES A 1995')) section='pre1995';
+        else if(text.includes('DETALLE DE PAGOS EFECTUADOS A PARTIR DE 1995')) section='post1995';
+        else if(text.includes('DETALLE DE PERIODOS REPORTADOS POR ENTIDADES DEL SECTOR PUBLICO')) section='public';
+        out.push({row,section});
+      }
+      return out;
+    }
+    function getPre1995(pages) {
+      const out=[];
+      for(const {row:r,section} of rowsByHistorySection(pages)) {
+        if(section!=='pre1995') continue;
+        const id=cell(r,0,105),name=cell(r,100,230),desde=cell(r,230,275),hasta=cell(r,275,320),salario=cell(r,320,395),dias=cell(r,395,420);
+        if(/^\d{7,}$/.test(id)&&name&&parseDate(desde)&&parseDate(hasta)&&salario&&/^\d+$/.test(dias)) out.push([name,desde,hasta,salario,dias]);
+      }
+      return out.map(([name,desde,hasta,salario,dias])=>[name,desde,hasta,salario,weeks(dias),'0,00','0,00',weeks(dias)]);
+    }
+    function getPublicDetail(pages,employerNames) {
+      const out=[];
+      for(const {row:r,section} of rowsByHistorySection(pages)) {
+        if(section!=='public') continue;
+        const cycle=r.items.find(i=>/^\d{6}$/.test(i.s));
+        if(!cycle) continue;
+        const id=cell(r,0,100),salario=cell(r,285,370),dias=cell(r,440,465);
+        if(!/^\d{7,}$/.test(id)||!salario||!/^\d+$/.test(dias)) continue;
+        const year=Number(cycle.s.slice(0,4)),month=Number(cycle.s.slice(4,6));
+        if(year<1900||year>2100||month<1||month>12) continue;
+        const lastDay=new Date(Date.UTC(year,month,0)).getUTCDate();
+        const desde=`01/${String(month).padStart(2,'0')}/${year}`;
+        const hasta=`${String(lastDay).padStart(2,'0')}/${String(month).padStart(2,'0')}/${year}`;
+        const sem=weeks(dias);
+        out.push([employerNames.get(id)||`Empleador ${id}`,desde,hasta,salario,sem,'0,00','0,00',sem]);
+      }
+      return out;
+    }
+    function openPreview(file) {
+      activeFile=file; modalTitle.textContent=file.name; modalText.textContent=file.text; document.querySelector('#downloadFileName').value=file.name; downloadStatus.textContent=''; downloadStatus.className='download-status';
+      backdrop.classList.add('show'); document.body.style.overflow='hidden';
+      document.querySelector('#closeTop').focus();
+    }
+    function closePreview() { backdrop.classList.remove('show'); document.body.style.overflow=''; activeFile=null; }
+    function cleanFileName(value,fallback) {
+      let name=String(value||'').trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_');
+      if(!name) name=fallback;
+      if(!name.toLowerCase().endsWith('.txt')) name+='.txt';
+      return name;
+    }
+    async function download(file) {
+      const chosenName=cleanFileName(document.querySelector('#downloadFileName').value,file.name);
+      downloadOpen.disabled=true; downloadStatus.textContent='Preparando el archivo…'; downloadStatus.className='download-status';
+      if(embedded&&window.parent!==window) {
+        window.parent.postMessage({type:'xtractor-hl-download',name:chosenName,text:file.text},'*');
+        return;
+      }
+      try {
+        let pickerOwner=window;
+        if(window.parent!==window) {
+          try { if(typeof window.parent.showSaveFilePicker==='function') pickerOwner=window.parent; } catch {}
+        }
+        const picker=pickerOwner.showSaveFilePicker;
+        if(typeof picker==='function') {
+          try {
+            const handle=await picker.call(pickerOwner,{
+              suggestedName:chosenName,
+              types:[{description:'Archivo de texto',accept:{'text/plain':['.txt']}}]
+            });
+            const writable=await handle.createWritable();
+            await writable.write(file.text);
+            await writable.close();
+            downloadStatus.textContent=`${chosenName} guardado en la ubicación seleccionada.`; downloadStatus.className='download-status success';
+            setStatus(`${chosenName} guardado en la ubicación seleccionada.`,'success');
+            return;
+          } catch(error) {
+            if(error.name==='AbortError') { downloadStatus.textContent='Guardado cancelado.'; return; }
+            if(!['SecurityError','NotAllowedError'].includes(error.name)) throw error;
+          }
+        }
+        const url=URL.createObjectURL(new Blob([file.text],{type:'text/plain;charset=utf-8'}));
+        const link=document.createElement('a'); link.href=url; link.download=chosenName; document.body.append(link); link.click(); link.remove();
+        setTimeout(()=>URL.revokeObjectURL(url),1200);
+        downloadStatus.textContent=`Se descargó ${chosenName}. La carpeta depende de las descargas configuradas en el navegador.`; downloadStatus.className='download-status success';
+        setStatus(`Se descargó ${chosenName}. La carpeta depende de la configuración de descargas del navegador.`,'success');
+      } catch(error) {
+        if(error.name==='AbortError') return;
+        downloadStatus.textContent=`No se pudo guardar ${file.name}: ${error.message||'error de escritura'}.`; downloadStatus.className='download-status error';
+        setStatus(`No se pudo guardar ${file.name}: ${error.message||'error de escritura'}.`,'error');
+      } finally {
+        downloadOpen.disabled=false;
+      }
+    }
+    window.addEventListener('message',event=>{
+      if(event.source!==window.parent||event.data?.type!=='xtractor-hl-download-result') return;
+      downloadStatus.textContent=String(event.data.message||'');
+      downloadStatus.className=`download-status ${event.data.ok?'success':'error'}`;
+      downloadOpen.disabled=false;
+    });
+    function showFiles(files) {
+      filesBox.replaceChildren();
+      for(const file of files) {
+        const row=document.createElement('div'); row.className='file';
+        const label=document.createElement('div');
+        const title=document.createElement('div'); title.className='file-title'; title.textContent=file.name;
+        const count=document.createElement('span'); count.className='file-count'; count.textContent=`${file.rows} registros`;
+        label.append(title,count);
+        const button=document.createElement('button'); button.type='button'; button.textContent='Ver'; button.addEventListener('click',()=>openPreview(file));
+        row.append(label,button); filesBox.append(row);
+      }
+      results.classList.add('show');
+    }
+    async function isPdfFile(file) {
+      if(file.type.toLowerCase().includes('pdf')) return true;
+      const header=new TextDecoder().decode(await file.slice(0,1024).arrayBuffer());
+      return header.includes('%PDF-');
+    }
+    async function extract(file) {
+      results.classList.remove('show'); generatedFiles=[];
+      if(!file||!(await isPdfFile(file))) { setStatus('El archivo elegido no parece ser un PDF válido. El nombre puede ser cualquiera; se valida el contenido del archivo.','error'); return; }
+      setStatus('Leyendo el PDF y preparando los cuatro archivos…');
+      try {
+        const pdfjs=await import(`${CDN}/pdf.min.mjs`);
+        pdfjs.GlobalWorkerOptions.workerSrc=`${CDN}/pdf.worker.min.mjs`;
+        const loadingTask=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,verbosity:0});
+        loadingTask.onPassword=(updatePassword,reason)=>{
+          const incorrect=reason===(pdfjs.PasswordResponses?.INCORRECT_PASSWORD??2);
+          const password=window.prompt(incorrect?'La contraseña no es correcta. Inténtalo de nuevo:':'Este PDF está protegido. Escribe la contraseña para continuar:');
+          if(password===null){setStatus('Lectura del PDF cancelada.');loadingTask.destroy();return;}
+          updatePassword(password);
+        };
+        const pdf=await loadingTask.promise;
+        const pages=[];
+        for(let n=1;n<=pdf.numPages;n++) pages.push(groupRows((await(await pdf.getPage(n)).getTextContent()).items));
+        const documentText=normalizedText(pages.flatMap(page=>page.flatMap(row=>row.items.map(item=>item.s))).join(' '));
+        if(!documentText.includes('REPORTE DE SEMANAS COTIZADAS EN PENSIONES')||!documentText.includes('IDENTIFICACION APORTANTE')) {
+          throw new Error('El PDF se abrió, pero no parece una historia laboral unificada de Colpensiones. Puedes usar cualquier nombre para el archivo; el contenido debe corresponder a ese formato.');
+        }
+        const client=getClient(pages[0]||[]), employerRows=getEmployerSummary(pages), publicSummaryRecords=getPublicSummary(pages);
+        const employerNames=new Map(publicSummaryRecords.map(record=>[record.id,record.values[0]]));
+        const summaryFrom1995=employerRows.filter(row=>{const date=parseDate(row[1]);return date&&date>=new Date(1995,0,1);});
+        const oldRows=getPre1995(pages), publicRows=getPublicDetail(pages,employerNames);
+        // Las tablas de resumen, pagos anteriores a 1995 y tiempos públicos
+        // son opcionales: la historia puede omitir cualquiera o todas ellas.
+        // Solo se exige identificar al afiliado para aceptar la extracción.
+        if(!client.length) throw new Error('Reconocí el reporte de Colpensiones, pero no pude leer los datos del afiliado. El PDF podría ser una imagen sin texto seleccionable o usar una versión de diseño diferente.');
+        const issued=reportDate(pages[0]||[]);
+        const file0=[`HISTORIA LABORAL COLPENSIONES - DATOS DEL CLIENTE`,`Fecha del reporte: ${issued}`,'',...table(['Descripción','Valor'],client,':')];
+        const columns=['F_DESDE','F_HASTA','SALARIO','SEMANAS','LICENCIAS','SIMULTANEAS','TOTAL_SEMANAS'];
+        const normalizeRow=row=>row.slice(1).map(value=>String(value).replace(/\s+/g,''));
+        const stripCurrency=row=>row.map((value,index)=>index===2?value.replace(/\$/g,''):value);
+        const rows1=summaryFrom1995.map(normalizeRow).map(stripCurrency);
+        const rows2=oldRows.map(normalizeRow).map(stripCurrency);
+        const rows3=publicRows.map(normalizeRow).map(row=>row.map((value,index)=>index===2?value.replace(/\$/g,'').replace(/,/g,'.'):value));
+        const outputs=[
+          {name:'0.txt',text:makeText(file0),rows:client.length},
+          {name:'1b.txt',text:makeText([`RESUMEN DESDE 1995 · ${issued}`,'',...spaceTable(columns,rows1)]),rows:rows1.length,tableRows:rows1},
+          {name:'2b.txt',text:makeText([`PERIODOS ANTERIORES A 1995 · ${issued}`,'',...spaceTable(columns,rows2)]),rows:rows2.length,tableRows:rows2},
+          {name:'3b.txt',text:makeText([`DETALLE DE TIEMPOS PÚBLICOS · ${issued}`,'',...spaceTable(columns,rows3)]),rows:rows3.length,tableRows:rows3}
+        ];
+        generatedFiles=outputs;
+        fileInfo.textContent=`${file.name} · ${pdf.numPages} páginas`;
+        showFiles(outputs); setStatus('Extracción terminada. Usa «Ver» para revisar cada archivo y descargarlo desde la ventana.','success');
+      } catch(error) {
+        if(statusBox.textContent==='Lectura del PDF cancelada.') return;
+        console.error(error); setStatus(error.message||'No se pudo leer el PDF.','error');
+      }
+    }
+    document.querySelector('#combineButton').addEventListener('click',()=>{
+      const parts=generatedFiles.filter(file=>['1b.txt','2b.txt','3b.txt'].includes(file.name));
+      if(parts.length!==3) { setStatus('Primero carga un PDF para generar 1b.txt, 2b.txt y 3b.txt.','error'); return; }
+      if(!window.confirm('¿Está seguro? Se combinarán 1b.txt, 2b.txt y 3b.txt en un solo 1.txt.')) return;
+      const headers=['F_DESDE','F_HASTA','SALARIO','SEMANAS','LICENCIAS','SIMULTANEAS','TOTAL_SEMANAS'];
+      const combinedRows=parts.flatMap(file=>file.tableRows||[]);
+      const file={name:'1.txt',text:makeText(combinedRows.map(row=>row.join(' '))),rows:combinedRows.length,tableRows:combinedRows};
+      generatedFiles=generatedFiles.filter(item=>item.name!=='1.txt');
+      generatedFiles.push(file); showFiles(generatedFiles);
+      setStatus('Listo: los archivos se combinaron en 1.txt. Usa «Ver» para revisarlo y «Descargar» para elegir dónde guardarlo.','success');
+      openPreview(file);
+    });
+    input.addEventListener('change',event=>{const file=event.target.files?.[0];input.value='';if(file)extract(file);});
+    document.querySelector('#closeTop').addEventListener('click',closePreview);
+    downloadOpen.addEventListener('click',()=>{if(activeFile)download(activeFile);});
+    backdrop.addEventListener('click',event=>{if(event.target===backdrop)closePreview();});
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&backdrop.classList.contains('show'))closePreview();});
+    const drop=document.querySelector('.drop');
+    for(const name of ['dragenter','dragover']) drop.addEventListener(name,event=>{event.preventDefault();drop.style.borderColor='var(--teal)';});
+    for(const name of ['dragleave','drop']) drop.addEventListener(name,event=>{event.preventDefault();drop.style.borderColor='';});
+    drop.addEventListener('drop',event=>{const file=event.dataTransfer.files?.[0];if(file)extract(file);});
+  </script>
+</body>
+</html>
