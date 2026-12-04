@@ -246,7 +246,7 @@
         {id:'expedientes',label:'Expedientes',icon:'▤',sub:['Todos los expedientes','En curso','Archivados'],description:'Organización de casos y documentos de cada cliente.'}
       ]},
       {title:'Herramientas pensionales',items:[
-        {id:'historias',label:'Xtractor HL',icon:'▧',sub:['Colpensiones','Porvenir 01','Porvenir 02','Proteccion','Colfondos','Skandia'],description:'Herramientas para cargar y extraer historias laborales de cada administradora pensional.'},
+        {id:'historias',label:'Xtractor HL',icon:'▧',sub:['Colpensiones','Porvenir 01','Porvenir 02','Proteccion','Proteccion 02','Colfondos','Skandia'],description:'Herramientas para cargar y extraer historias laborales de cada administradora pensional.'},
         {id:'liquidaciones',label:'Liquidaciones',icon:'∑',sub:['Pensión de vejez','Pensión de invalidez','Pensión de sobrevivientes','Indemnización sustitutiva'],description:'Herramientas para preparar y revisar liquidaciones pensionales.'},
         {id:'proyecciones',label:'Proyecciones',icon:'⌁',sub:['Proyección de mesada','Comparar escenarios','Simulador'],description:'Espacio para proyecciones y comparación de escenarios.'},
         {id:'tiempos',label:'Tiempos públicos',icon:'◷',sub:['Resumen de tiempos','Periodos públicos','CETIL'],description:'Revisión de periodos de servicio público y sus soportes.'},
@@ -318,6 +318,7 @@
         'Porvenir 01':{title:'Porvenir 01',file:'extractor_porvenir01.html',revision:'01',description:'Versión anterior del extractor de historias laborales de Porvenir.'},
         'Porvenir 02':{title:'Porvenir 02',file:'extractor_porvenir02.html',revision:'06',description:'Extractor para el nuevo formato mensual de historias laborales de Porvenir.'},
         Proteccion:{title:'Protección',file:'extractor_proteccion.html',revision:'05',description:'Carga una historia laboral de Protección para extraer y revisar sus periodos cotizados.'},
+        'Proteccion 02':{title:'Protección 02',file:'extractor_proteccion02.html',revision:'01',description:'Extractor para la versión nueva escaneada de la historia laboral de Protección.'},
         Colfondos:{title:'Colfondos',file:'extractor_colfondos.html',revision:'02',description:'Carga una historia laboral de Colfondos para extraer y revisar sus periodos cotizados.'}
       };
       const fundModule=currentModule==='historias'?fundModules[currentSubmenu]:null;
