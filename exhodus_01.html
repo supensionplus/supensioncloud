@@ -244,6 +244,8 @@
       gap: 16px;
     }
 
+    .ex-field-full { grid-column: 1 / -1; }
+    .ex-field-full textarea { width:100%; min-height:64px; resize:vertical; box-sizing:border-box; }
     .ex-field {
       display: flex;
       flex-direction: column;
@@ -712,9 +714,9 @@
           <label for="cliente-nit">NIT / Cédula del Cliente</label>
           <input type="text" id="cliente-nit" placeholder="Documento de identidad">
         </div>
-        <div class="ex-field">
-          <label for="proceso-radicado">Radicado / Referencia (Opcional)</label>
-          <input type="text" id="proceso-radicado" placeholder="Ej. 63001-31-03-001-2024-00123">
+        <div class="ex-field ex-field-full">
+          <label for="proceso-radicado">Observaciones</label>
+          <textarea id="proceso-radicado" rows="2" placeholder="Observaciones generales de la liquidación..."></textarea>
         </div>
       </div>
     </div>
@@ -840,6 +842,7 @@
             <th class="num">Interés Periodo</th>
             <th class="num">Interés Acumulado</th>
             <th class="num">Saldo Capital</th>
+            <th class="num">Saldo Total</th>
           </tr>
         </thead>
         <tbody id="ex-table-body"></tbody>
@@ -1392,7 +1395,7 @@
       const firmaNit = document.getElementById("firma-nit").value.trim() || "—";
       const clienteNombre = document.getElementById("cliente-nombre").value.trim() || "No especificado";
       const clienteNit = document.getElementById("cliente-nit").value.trim() || "—";
-      const radicado = document.getElementById("proceso-radicado").value.trim() || "—";
+      const observacionesGenerales = document.getElementById("proceso-radicado").value.trim() || "—";
 
       const granTotal = data.saldoCapitalFinal + data.saldoInteresFinal;
       const totalInteresCausado = data.totalInteresPlazo + data.totalInteresMora;
@@ -1404,7 +1407,7 @@
       document.getElementById("ex-report-meta").innerHTML = `
         <div><strong>Firma Liquidadora</strong>${firmaNombre} (NIT: ${firmaNit})</div>
         <div><strong>Cliente / Proceso</strong>${clienteNombre} (ID: ${clienteNit})</div>
-        <div><strong>Radicado / Ref.</strong>${radicado}</div>
+        <div><strong>Observaciones</strong>${observacionesGenerales}</div>
         <div><strong>Periodo Liquidado</strong>${formatDate(data.startDate)} al ${formatDate(data.fechaHasta)} (${data.baseDias === "real" ? "Calendario real" : "Comercial 30 días"})</div>
       `;
 
@@ -1448,6 +1451,7 @@
               </td>
               <td class="num">${formatMoney(r.nuevoSaldoInteres, dec)}</td>
               <td class="num">${formatMoney(r.nuevoSaldoCapital, dec)}</td>
+              <td class="num"><strong>${formatMoney(r.nuevoSaldoInteres + r.nuevoSaldoCapital, dec)}</strong></td>
             </tr>
           `;
         }
@@ -1463,6 +1467,7 @@
             <td class="num">${formatMoney(r.interesPeriodo, dec)}</td>
             <td class="num">${formatMoney(r.interesAcumulado, dec)}</td>
             <td class="num">${formatMoney(r.saldoCapital, dec)}</td>
+            <td class="num"><strong>${formatMoney(r.interesAcumulado + r.saldoCapital, dec)}</strong></td>
           </tr>
         `;
       }).join("");
@@ -1619,7 +1624,7 @@
       const config = [
         ["Nombre de la firma",form["firma-nombre"]],["NIT de la firma",form["firma-nit"]],
         ["Nombre del cliente",clientName],["NIT / Cédula del cliente",form["cliente-nit"]],
-        ["Radicado / referencia",form["proceso-radicado"]],["Capital inicial (COP)",moneyText(d.capitalInicial)],
+        ["Observaciones",form["proceso-radicado"]||"—"],["Capital inicial (COP)",moneyText(d.capitalInicial)],
         ["Decimales en moneda",String(d.decimals)],["Base de días",d.baseDias==="real"?"Calendario real (28/29/30/31 días)":"Comercial / Laboral (30 días)"],
         ["Origen de tasas",d.modoTasas==="manual"?"Tasas Manuales / Pactadas":"Tasas Superfinanciera"],
         ["Intereses de plazo desde",form["fecha-plazo-desde"]||"No aplica"],["Intereses de mora desde",form["fecha-mora-desde"]||"No aplica"],
@@ -1632,7 +1637,7 @@
         ["Total adeudado",moneyText(d.saldoCapitalFinal+d.saldoInteresFinal)]
       ];
       const configRows=config.map(([label,value])=>`<Row>${strCell(label,"Label")}${strCell(value,"Value")}</Row>`).join("");
-      const headers=["Desde","Hasta","Días","Tipo","Tasa mes","Interés período","Interés acumulado","Saldo capital"];
+      const headers=["Desde","Hasta","Días","Tipo","Tasa mes","Interés período","Interés acumulado","Saldo capital","Saldo total"];
       const headerRow=`<Row ss:Height="30">${headers.map(v=>strCell(v,"Header")).join("")}</Row>`;
       const detailRows=d.rows.map(r=>{
         if(r.kind==="abono"){
@@ -1640,18 +1645,18 @@
           // 1) valor total; 2) aplicación negativa a intereses y capital;
           // 3) saldos resultantes en las columnas de intereses y capital.
           const label=(text,style="AbonoLabel") =>
-            `<Cell ss:MergeAcross="5" ss:StyleID="${style}"><Data ss:Type="String">${esc(text)}</Data></Cell>`;
+            `<Cell ss:MergeAcross="6" ss:StyleID="${style}"><Data ss:Type="String">${esc(text)}</Data></Cell>`;
           const blank=()=>"<Cell/>";
           const amount=(value,style="Abono") =>
             `<Cell ss:StyleID="${style}"><Data ss:Type="String">${esc(value)}</Data></Cell>`;
           const rows=[];
           rows.push(`<Row ss:Height="22">${label("VALOR ABONO: "+moneyText(r.pago))}${blank()}${blank()}</Row>`);
           rows.push(`<Row>${label("Aplicación del abono (valor descontado)")}${amount(r.aInteres>0?"-"+moneyText(r.aInteres):moneyText(0))}${amount(r.aCapital>0?"-"+moneyText(r.aCapital):moneyText(0))}</Row>`);
-          rows.push(`<Row>${label("SALDOS DESPUÉS DEL ABONO")}${amount(moneyText(r.nuevoSaldoInteres),"Saldo")}${amount(moneyText(r.nuevoSaldoCapital),"Saldo")}</Row>`);
+          rows.push(`<Row>${label("SALDOS DESPUÉS DEL ABONO")}${amount(moneyText(r.nuevoSaldoInteres),"Saldo")}${amount(moneyText(r.nuevoSaldoCapital),"Saldo")}${amount(moneyText(r.nuevoSaldoInteres+r.nuevoSaldoCapital),"Saldo")}</Row>`);
           if(r.observaciones) rows.push(`<Row>${label("OBSERVACIONES: "+r.observaciones,"Value")}${blank()}${blank()}</Row>`);
           return rows.join("");
         }
-        const vals=[formatDate(r.desde),formatDate(r.hasta),String(r.dias),r.type,formatPercent(r.tasaMes),moneyText(r.interesPeriodo),moneyText(r.interesAcumulado),moneyText(r.saldoCapital)];
+        const vals=[formatDate(r.desde),formatDate(r.hasta),String(r.dias),r.type,formatPercent(r.tasaMes),moneyText(r.interesPeriodo),moneyText(r.interesAcumulado),moneyText(r.saldoCapital),moneyText(r.interesAcumulado+r.saldoCapital)];
         return `<Row>${vals.map(v=>strCell(v,"Data")).join("")}</Row>`;
       }).join("");
       const workbook=`<?xml version="1.0" encoding="UTF-8"?>
