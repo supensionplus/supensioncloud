@@ -426,7 +426,6 @@
         if(!records.length)throw new Error('Reconocí el documento, pero no pude leer los periodos mensuales. El diseño del PDF puede haber cambiado o ser una imagen escaneada.');
         const monthRows=pages.flatMap(page=>page||[]).filter(row=>monthItem(row)).length;
         if(monthRows>records.length)throw new Error(`La lectura detectó ${monthRows} filas con periodo, pero solo pudo validar ${records.length} porque faltan datos de empleador o días en algunas filas. No genero archivos incompletos. Intenta con un PDF más nítido o verifica el documento.`);
-        const zeroDays=records.filter(row=>row.days===0).length;
         const suggestions=assignSimultaneous(records),text=makeOutput(records),validRecords=records.filter(row=>row.days>0);
         const captured=Math.round(validRecords.reduce((sum,row)=>sum+row.total,0)*100)/100,reported=decimalNumber(headerWeeks.total);
         const difference=reported===null?null:Math.round((reported-captured)*100)/100;
@@ -438,8 +437,7 @@
         capturedWeeksBox.textContent=fmtWeeks(captured);
         weekDifferenceBox.textContent=difference===null?'No disponible':difference>0?`+${fmtWeeks(difference)}`:fmtWeeks(difference);
         showOverlaps(suggestions);results.classList.add('show');
-        const overlapMessage=suggestions.length?`Encontré ${fmtWeeks(suggestions.reduce((sum,item)=>sum+item.weeks,0))} semanas simultáneas sugeridas para revisar.`:'No encontré meses con excedentes simultáneos.';
-        setStatus(`Extracción terminada${scanned?' mediante lectura OCR':''}. ${overlapMessage}${zeroDays?` Se omitieron ${zeroDays} periodos con cero días cotizados.`:''}`,'success');
+        statusBox.textContent='';statusBox.className='status';
       }catch(error){if(statusBox.textContent==='Lectura cancelada.')return;console.error(error);setStatus(error.message||'No se pudo leer el PDF.','error');}
     }
     input.addEventListener('change',event=>{const file=event.target.files?.[0];input.value='';if(file)extract(file);});
