@@ -1419,47 +1419,74 @@
         return;
       }
       const d = lastLiquidationData;
-      const esc = value => String(value == null ? "" : value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-      const cell = (value, cls="") => `<td class="${cls}">${esc(value)}</td>`;
       const form = getFormSnapshot();
+      const esc = value => String(value == null ? "" : value)
+        .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+      // Forzar las celdas a texto y exportar los importes YA formateados por EXHODUS.
+      // Así Excel no reinterpreta el punto decimal como separador de miles en configuración regional colombiana.
+      const cell = (value, cls="") => `<td class="${cls}" style="mso-number-format:'\\@';">${esc(value)}</td>`;
+      const moneyText = value => formatMoney(Number(value) || 0, d.decimals);
       const settings = [
         ["FIRMA LIQUIDADORA", form["firma-nombre"]],
         ["NIT FIRMA", form["firma-nit"]],
         ["CLIENTE / DEMANDADO", form["cliente-nombre"]],
         ["NIT / CÉDULA CLIENTE", form["cliente-nit"]],
         ["RADICADO / REFERENCIA", form["proceso-radicado"]],
-        ["CAPITAL INICIAL (COP)", d.capitalInicial],
+        ["CAPITAL INICIAL", moneyText(d.capitalInicial)],
         ["DECIMALES MONEDA", d.decimals],
         ["BASE DE DÍAS", d.baseDias === "real" ? "Calendario real" : "Comercial / Laboral (30 días)"],
         ["ORIGEN DE TASAS", d.modoTasas === "manual" ? "Tasas Manuales / Pactadas" : "Tasas Superfinanciera"],
-        ["INTERESES DE PLAZO DESDE", form["fecha-plazo-desde"]],
-        ["INTERESES DE MORA DESDE", form["fecha-mora-desde"]],
+        ["INTERESES DE PLAZO DESDE", form["fecha-plazo-desde"] || "—"],
+        ["INTERESES DE MORA DESDE", form["fecha-mora-desde"] || "—"],
         ["LIQUIDAR INTERESES HASTA", form["fecha-hasta"]],
-        ["TASA PLAZO MENSUAL (%)", form["tasa-plazo-manual"]],
-        ["TASA MORA MENSUAL (%)", form["tasa-mora-manual"]],
-        ["TOTAL INTERÉS PLAZO", d.totalInteresPlazo],
-        ["TOTAL INTERÉS MORA", d.totalInteresMora],
-        ["TOTAL ABONOS", d.totalAbonos],
-        ["ABONOS A INTERESES", d.totalAbonoInteres],
-        ["ABONOS A CAPITAL", d.totalAbonoCapital],
-        ["SALDO INTERESES", d.saldoInteresFinal],
-        ["SALDO CAPITAL", d.saldoCapitalFinal],
-        ["GRAN TOTAL A PAGAR", d.saldoCapitalFinal + d.saldoInteresFinal]
+        ["TASA PLAZO MENSUAL (%)", form["tasa-plazo-manual"] ? form["tasa-plazo-manual"] + "%" : "—"],
+        ["TASA MORA MENSUAL (%)", form["tasa-mora-manual"] ? form["tasa-mora-manual"] + "%" : "—"],
+        ["TOTAL INTERÉS PLAZO", moneyText(d.totalInteresPlazo)],
+        ["TOTAL INTERÉS MORA", moneyText(d.totalInteresMora)],
+        ["TOTAL INTERESES CAUSADOS", moneyText(d.totalInteresPlazo + d.totalInteresMora)],
+        ["TOTAL ABONOS", moneyText(d.totalAbonos)],
+        ["ABONOS A INTERESES", moneyText(d.totalAbonoInteres)],
+        ["ABONOS A CAPITAL", moneyText(d.totalAbonoCapital)],
+        ["SALDO INTERESES", moneyText(d.saldoInteresFinal)],
+        ["SALDO CAPITAL", moneyText(d.saldoCapitalFinal)],
+        ["GRAN TOTAL A PAGAR", moneyText(d.saldoCapitalFinal + d.saldoInteresFinal)]
       ];
-      let html = `<html><head><meta charset="utf-8"></head><body><h1>EXHODUS — Liquidador de Intereses</h1><h2>Configuración y datos de la liquidación</h2><table border="1"><thead><tr><th>Concepto</th><th>Valor</th></tr></thead><tbody>`;
+
+      let html = `<html><head><meta charset="utf-8"><style>
+        body{font-family:Calibri,Arial,sans-serif;color:#172536}
+        h1{color:#173b5b;font-size:18pt}h2{color:#173b5b;font-size:13pt;margin-top:20px}
+        table{border-collapse:collapse;margin-bottom:14px}
+        th{background:#173b5b;color:#fff;font-weight:bold}
+        th,td{border:1px solid #b8c5d1;padding:6px 8px;font-size:10pt;vertical-align:top}
+        .abono{background:#e8f7ef;color:#075d45}
+        .right{text-align:right}
+        .config td:first-child{font-weight:bold;background:#f0f4f7}
+      </style></head><body>
+      <h1>EXHODUS — Liquidador de Intereses</h1>
+      <h2>1. Configuración y datos de la liquidación</h2>
+      <table class="config"><thead><tr><th>Concepto</th><th>Valor</th></tr></thead><tbody>`;
       html += settings.map(r => `<tr>${cell(r[0])}${cell(r[1])}</tr>`).join("");
-      html += `</tbody></table><br><h2>Informe cronológico de liquidación</h2><table border="1"><thead><tr><th>Desde</th><th>Hasta</th><th>Días</th><th>Tipo</th><th>Tasa mes</th><th>Interés período</th><th>Interés acumulado</th><th>Saldo capital</th><th>Detalle abono</th></tr></thead><tbody>`;
+      html += `</tbody></table>
+      <h2>2. Informe cronológico de liquidación</h2>
+      <table><thead><tr>
+        <th>Desde</th><th>Hasta</th><th>Días</th><th>Tipo</th><th>Tasa mes</th>
+        <th>Interés período</th><th>Interés acumulado</th><th>Saldo capital</th><th>Detalle abono</th>
+      </tr></thead><tbody>`;
       d.rows.forEach(r => {
         if (r.kind === "abono") {
-          html += `<tr style="background:#e8f7ef">${cell(formatDate(r.fecha))}${cell(formatDate(r.fecha))}${cell("0")}${cell("ABONO")}${cell("")}${cell("")}${cell(r.nuevoSaldoInteres)}${cell(r.nuevoSaldoCapital)}${cell("Pago: "+r.pago+" | A intereses: "+r.aInteres+" | A capital: "+r.aCapital)}</tr>`;
+          const detalle = `Pago recibido: ${moneyText(r.pago)}\nAplicado a intereses: ${moneyText(r.aInteres)}\nAplicado a capital: ${moneyText(r.aCapital)}`;
+          html += `<tr class="abono">${cell(formatDate(r.fecha))}${cell(formatDate(r.fecha))}${cell("0")}${cell("ABONO")}${cell("—")}${cell("—")}${cell(moneyText(r.nuevoSaldoInteres))}${cell(moneyText(r.nuevoSaldoCapital))}${cell(detalle)}</tr>`;
         } else {
-          html += `<tr>${cell(formatDate(r.desde))}${cell(formatDate(r.hasta))}${cell(r.dias)}${cell(r.type)}${cell(formatPercent(r.tasaMes))}${cell(r.interesPeriodo)}${cell(r.interesAcumulado)}${cell(r.saldoCapital)}${cell("")}</tr>`;
+          html += `<tr>${cell(formatDate(r.desde))}${cell(formatDate(r.hasta))}${cell(r.dias)}${cell(r.type)}${cell(formatPercent(r.tasaMes))}${cell(moneyText(r.interesPeriodo))}${cell(moneyText(r.interesAcumulado))}${cell(moneyText(r.saldoCapital))}${cell("—")}</tr>`;
         }
       });
-      html += `</tbody></table><p>Archivo generado por EXHODUS el ${esc(new Date().toLocaleString("es-CO"))}.</p></body></html>`;
+      html += `</tbody></table>
+      <p>Archivo generado por EXHODUS el ${esc(new Date().toLocaleString("es-CO"))}.</p>
+      <p>Los importes se exportan como texto con formato colombiano para conservar exactamente la presentación del informe web.</p>
+      </body></html>`;
       const filename = safeFileName(form["cliente-nombre"]) + "_liquidacion_exhodus.xls";
-      downloadBlob("\\ufeff" + html, "application/vnd.ms-excel;charset=utf-8", filename);
-      showAlert("Informe exportado en formato compatible con Excel.", "info");
+      downloadBlob("\uFEFF" + html, "application/vnd.ms-excel;charset=utf-8", filename);
+      showAlert("Informe exportado a Excel conservando los importes y separadores del informe web.", "info");
     }
 
     function applyTheme(dark) {
