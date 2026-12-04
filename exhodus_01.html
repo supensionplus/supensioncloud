@@ -244,8 +244,11 @@
       gap: 16px;
     }
 
-    .ex-field-full { grid-column: 1 / -1; }
+    .ex-field-full { grid-column: 1 / -1; width:50%; max-width:50%; }
     .ex-field-full textarea { width:100%; min-height:64px; resize:vertical; box-sizing:border-box; }
+    @media (max-width: 700px) {
+      .ex-field-full { width:100%; max-width:100%; }
+    }
     .ex-field {
       display: flex;
       flex-direction: column;
