@@ -60,6 +60,37 @@
     #exhodus-module .ex-abonos-table .abono-saldo-total{background:var(--ex-primary-light);font-weight:700}
     #exhodus-module .ex-abonos-table .btn-abono-total{padding:7px 10px}
 
+    /* La fila de abonos es una fila de tabla, no una tarjeta/grid */
+    #exhodus-module table.ex-abonos-table tbody tr.ex-abono-row {
+      display: table-row !important;
+      grid-template-columns: none !important;
+      gap: 0 !important;
+      padding: 0 !important;
+      border: 0 !important;
+      border-radius: 0 !important;
+      background: transparent;
+    }
+    #exhodus-module table.ex-abonos-table tbody tr.ex-abono-row td {
+      padding: 8px 9px;
+      vertical-align: middle;
+    }
+    #exhodus-module table.ex-abonos-table tbody tr.ex-abono-row td:nth-child(6),
+    #exhodus-module table.ex-abonos-table tbody tr.ex-abono-row td:nth-child(7) {
+      text-align: center;
+      white-space: nowrap;
+    }
+    #exhodus-module table.ex-abonos-table tbody tr.ex-abono-row input {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+    }
+    #exhodus-module table.ex-abonos-table tbody tr.ex-abono-row button {
+      white-space: nowrap;
+    }
+    #exhodus-module table.ex-abonos-table { table-layout: fixed; }
+
+
 
 
     /* ==========================================================================
