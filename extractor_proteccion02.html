@@ -403,10 +403,17 @@
         task.onPassword=(updatePassword,reason)=>{const bad=reason===(pdfjs.PasswordResponses?.INCORRECT_PASSWORD??2);const password=window.prompt(bad?'La contraseña no es correcta. Inténtalo otra vez:':'Este PDF está protegido. Escribe la contraseña para continuar:');if(password===null){setStatus('Lectura cancelada.');task.destroy();return;}updatePassword(password);};
         const pdf=await task.promise,pages=[];
         for(let n=1;n<=pdf.numPages;n++)pages.push(groupRows((await(await pdf.getPage(n)).getTextContent()).items));
-        const scanned=pages.some(page=>page.length===0);
-        if(scanned){
-          const scannedPages=await readScannedPages(pdf,pages.map(page=>page.length===0));
-          for(let index=0;index<pages.length;index++)if(scannedPages[index])pages[index]=scannedPages[index];
+        let scanned=pages.some(page=>page.length===0);
+        const selectableText=normalize(pages.flatMap(page=>page.flatMap(row=>row.items.map(item=>item.s))).join(' '));
+        const textLayerIncomplete=!selectableText.includes('PROTECCION')||!selectableText.includes('HISTORIA LABORAL')||
+          (!selectableText.includes('DIAS COTIZADOS')&&!selectableText.includes('INGRESO BASE COTIZACION'));
+        if(scanned||textLayerIncomplete){
+          // Algunos PDF escaneados tienen una capa de texto parcial (por ejemplo,
+          // solo pie de página). En ese caso hacemos OCR de todas las páginas,
+          // para no mezclar lecturas parciales con el reconocimiento de imagen.
+          const scannedPages=await readScannedPages(pdf,pages.map(()=>true));
+          for(let index=0;index<pages.length;index++)pages[index]=scannedPages[index]||pages[index];
+          scanned=true;
         }
         const allText=normalize(pages.flatMap(page=>page.flatMap(row=>row.items.map(item=>item.s))).join(' '));
         const protectionIdentified=allText.includes('PROTECCION')&&allText.includes('HISTORIA LABORAL')&&(
