@@ -60,6 +60,20 @@
     #exhodus-module .ex-abonos-table .abono-saldo-total{background:var(--ex-primary-light);font-weight:700}
     #exhodus-module .ex-abonos-table .btn-abono-total{padding:7px 10px}
 
+    #exhodus-module .ex-abonos-table .abono-saldo-int,
+    #exhodus-module .ex-abonos-table .abono-saldo-cap,
+    #exhodus-module .ex-abonos-table .abono-saldo-total {
+      color: #ffffff !important;
+      -webkit-text-fill-color: #ffffff !important;
+      background: var(--ex-primary-light) !important;
+      font-weight: 700;
+    }
+    #exhodus-module .ex-date-clear-wrap {display:flex;gap:8px;align-items:center}
+    #exhodus-module .ex-date-clear-wrap input {flex:1;min-width:0}
+    #exhodus-module .ex-abono-observaciones-row td {padding-top:0!important;background:var(--ex-surface)}
+    #exhodus-module .ex-abono-obs-label {display:block;font-size:12px;margin:2px 0 5px;color:var(--ex-muted)}
+    #exhodus-module .ex-abono-observaciones {width:100%;box-sizing:border-box}
+
     /* La fila de abonos es una fila de tabla, no una tarjeta/grid */
     #exhodus-module table.ex-abonos-table tbody tr.ex-abono-row {
       display: table-row !important;
@@ -711,8 +725,8 @@
     <div class="ex-grid">
       <div class="ex-field">
         <label for="capital">Capital Inicial (COP)</label>
-        <input type="number" id="capital" min="0" step="any" value="10000000" placeholder="Ej. 10000000">
-        <span id="capital-preview" class="ex-hint">$10.000.000</span>
+        <input type="number" id="capital" min="0" step="any" value="0" placeholder="Ej. 10000000">
+        <span id="capital-preview" class="ex-hint">$0</span>
       </div>
 
       <div class="ex-field">
@@ -759,13 +773,13 @@
     <div class="ex-grid" style="margin-top: 14px;">
       <div class="ex-field">
         <label for="fecha-plazo-desde">Intereses de Plazo desde (Opcional)</label>
-        <input type="date" id="fecha-plazo-desde" placeholder="dd/mm/aaaa">
+        <div class="ex-date-clear-wrap"><input type="date" id="fecha-plazo-desde" placeholder="dd/mm/aaaa"><button type="button" class="ex-btn ex-btn-secondary btn-clear-date" data-target="fecha-plazo-desde">Vaciar</button></div>
         <span class="ex-hint">Déjalo vacío si solo liquidas mora.</span>
       </div>
 
       <div class="ex-field">
         <label for="fecha-mora-desde">Intereses de Mora desde</label>
-        <input type="date" id="fecha-mora-desde" placeholder="dd/mm/aaaa">
+        <div class="ex-date-clear-wrap"><input type="date" id="fecha-mora-desde" placeholder="dd/mm/aaaa"><button type="button" class="ex-btn ex-btn-secondary btn-clear-date" data-target="fecha-mora-desde">Vaciar</button></div>
         <span class="ex-hint">El plazo termina el día anterior a esta fecha.</span>
       </div>
 
@@ -872,6 +886,13 @@
     let lastLiquidationData = null;
 
     // Referencias DOM
+    document.querySelectorAll("#exhodus-module .btn-clear-date").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const target=document.getElementById(btn.dataset.target);
+        if(target) { target.value=""; target.dispatchEvent(new Event("change",{bubbles:true})); }
+      });
+    });
+
     const elRateStatus = document.getElementById("ex-rate-status");
     const elAlert = document.getElementById("ex-alert");
     const elCapital = document.getElementById("capital");
@@ -1138,6 +1159,9 @@
         <td><button type="button" class="ex-btn ex-btn-secondary btn-abono-total" title="Asignar el saldo total al valor del abono">Pagar</button></td>
         <td><button type="button" class="ex-btn ex-btn-danger btn-del-abono" title="Eliminar abono">Eliminar</button></td>
       `;
+      const obsRow=document.createElement("tr");
+      obsRow.className="ex-abono-observaciones-row";
+      obsRow.innerHTML=`<td colspan="7"><label class="ex-abono-obs-label">Observaciones / recibo / comprobante / quién paga</label><input type="text" class="abono-observaciones" placeholder="Ej. Recibo No. 123, transferencia, pagó..." value=""></td>`;
       row.dataset.permitirConsultaSaldo = permitirConsultaSaldo ? "1" : "0";
       const botonPagar = row.querySelector(".btn-abono-total");
       if (!permitirConsultaSaldo) botonPagar.disabled = true;
@@ -1148,13 +1172,19 @@
         if (row.dataset.permitirConsultaSaldo !== "1") return;
         updateAbonoSaldo(row);
         const saldo=Number(row.dataset.saldoCorte||0);
-        row.querySelector(".abono-valor").value=saldo>0?String(saldo):"0";
+        const dec=parseInt(document.getElementById("decimales").value,10)||0;
+        const factor=Math.pow(10,dec);
+        const saldoAjustado=Math.round((saldo+Number.EPSILON)*factor)/factor;
+        row.querySelector(".abono-valor").value=saldo>0?saldoAjustado.toFixed(dec):"0";
       });
       row.querySelector(".btn-del-abono").addEventListener("click",()=>{
+        const next=row.nextElementSibling;
+        if(next && next.classList.contains("ex-abono-observaciones-row")) next.remove();
         row.remove();
         if(elAbonosContainer.querySelectorAll(".ex-abono-row").length===0)elAbonosEmpty.style.display="block";
       });
       elAbonosContainer.appendChild(row);
+      elAbonosContainer.appendChild(obsRow);
       // Solo el registro nuevo consulta y muestra saldos al seleccionar su fecha.
       // Los abonos recuperados desde JSON conservan únicamente fecha y valor.
       if(fechaVal && permitirConsultaSaldo) updateAbonoSaldo(row);
@@ -1167,7 +1197,7 @@
         const f = parseDateStr(row.querySelector(".abono-fecha").value);
         const v = parseFloat(row.querySelector(".abono-valor").value);
         if (f && !isNaN(v) && v > 0) {
-          list.push({ date: f, valor: v });
+          list.push({ date: f, valor: v, observaciones: row.nextElementSibling?.querySelector(".abono-observaciones")?.value || "" });
         }
       });
       list.sort((a, b) => compareDates(a.date, b.date));
@@ -1319,6 +1349,7 @@
             kind: "abono",
             fecha: segEnd,
             pago,
+            observaciones: ab.observaciones || "",
             aInteres,
             aCapital,
             nuevoSaldoInteres: interesAcumulado,
@@ -1466,7 +1497,8 @@
       ids.forEach(id => fields[id] = document.getElementById(id).value);
       fields.abonos = Array.from(elAbonosContainer.querySelectorAll(".ex-abono-row")).map(row => ({
         fecha: row.querySelector(".abono-fecha").value,
-        valor: row.querySelector(".abono-valor").value
+        valor: row.querySelector(".abono-valor").value,
+        observaciones: row.nextElementSibling?.querySelector(".abono-observaciones")?.value || ""
       }));
       return fields;
     }
@@ -1534,7 +1566,14 @@
           if (!abonos.length) elAbonosEmpty.style.display = "block";
           else {
             elAbonosEmpty.style.display = "none";
-            abonos.forEach(ab => addAbonoRow(ab.fecha || "", ab.valor || "", false));
+            abonos.forEach(ab => {
+              addAbonoRow(ab.fecha || "", ab.valor || "", false);
+              const lastRow=elAbonosContainer.querySelector(".ex-abono-row:last-of-type");
+              if(lastRow) {
+                const obs=lastRow.nextElementSibling?.querySelector(".abono-observaciones");
+                if(obs) obs.value=ab.observaciones || "";
+              }
+            });
           }
           elManualBox.classList.toggle("show", elModoTasas.value === "manual");
           const cap = parseFloat(elCapital.value);
@@ -1609,6 +1648,7 @@
           rows.push(`<Row ss:Height="22">${label("VALOR ABONO: "+moneyText(r.pago))}${blank()}${blank()}</Row>`);
           rows.push(`<Row>${label("Aplicación del abono (valor descontado)")}${amount(r.aInteres>0?"-"+moneyText(r.aInteres):moneyText(0))}${amount(r.aCapital>0?"-"+moneyText(r.aCapital):moneyText(0))}</Row>`);
           rows.push(`<Row>${label("SALDOS DESPUÉS DEL ABONO")}${amount(moneyText(r.nuevoSaldoInteres),"Saldo")}${amount(moneyText(r.nuevoSaldoCapital),"Saldo")}</Row>`);
+          if(r.observaciones) rows.push(`<Row>${label("OBSERVACIONES: "+r.observaciones,"Value")}${blank()}${blank()}</Row>`);
           return rows.join("");
         }
         const vals=[formatDate(r.desde),formatDate(r.hasta),String(r.dias),r.type,formatPercent(r.tasaMes),moneyText(r.interesPeriodo),moneyText(r.interesAcumulado),moneyText(r.saldoCapital)];
@@ -1621,9 +1661,8 @@ ${styles}
 <Worksheet ss:Name="Configuracion"><Table>
 <Column ss:Width="230"/><Column ss:Width="300"/>
 <Row ss:Height="34"><Cell ss:MergeAcross="1" ss:StyleID="Title"><Data ss:Type="String">EXHODUS — Liquidador de Intereses</Data></Cell></Row>
-<Row><Cell ss:MergeAcross="1"><Data ss:Type="String">Correo: supensionplus@gmail.com</Data></Cell></Row>
-<Row><Cell ss:MergeAcross="1" ss:StyleID="Link" ss:HRef="mailto:supensionplus@gmail.com"><Data ss:Type="String">Enviar correo a supensionplus@gmail.com</Data></Cell></Row>
-<Row><Cell ss:MergeAcross="1" ss:StyleID="Link" ss:HRef="${waUrl}"><Data ss:Type="String">WhatsApp: 311 771 5353 — ${waText}</Data></Cell></Row>
+<Row><Cell ss:MergeAcross="1" ss:StyleID="Link" ss:HRef="mailto:supensionplus@gmail.com"><Data ss:Type="String">Correo</Data></Cell></Row>
+<Row><Cell ss:MergeAcross="1" ss:StyleID="Link" ss:HRef="${waUrl}"><Data ss:Type="String">WhatsApp</Data></Cell></Row>
 <Row ss:Height="8"><Cell ss:MergeAcross="1"/></Row>
 <Row><Cell ss:MergeAcross="1" ss:StyleID="Section"><Data ss:Type="String">Configuración</Data></Cell></Row>
 ${configRows}
@@ -1631,8 +1670,8 @@ ${configRows}
 <Worksheet ss:Name="Liquidacion"><Table>
 ${[88,88,45,66,66,100,105,100].map(w=>`<Column ss:Width="${w}"/>`).join("")}
 <Row ss:Height="34"><Cell ss:MergeAcross="7" ss:StyleID="Title"><Data ss:Type="String">EXHODUS — Liquidador de Intereses</Data></Cell></Row>
-<Row><Cell ss:MergeAcross="7"><Data ss:Type="String">Correo: supensionplus@gmail.com</Data></Cell></Row>
-<Row><Cell ss:MergeAcross="7" ss:StyleID="Link" ss:HRef="${waUrl}"><Data ss:Type="String">WhatsApp: 311 771 5353 — ${waText}</Data></Cell></Row>
+<Row><Cell ss:MergeAcross="7" ss:StyleID="Link" ss:HRef="mailto:supensionplus@gmail.com"><Data ss:Type="String">Correo</Data></Cell></Row>
+<Row><Cell ss:MergeAcross="7" ss:StyleID="Link" ss:HRef="${waUrl}"><Data ss:Type="String">WhatsApp</Data></Cell></Row>
 <Row ss:Height="8"><Cell ss:MergeAcross="7"/></Row>
 <Row ss:Height="26"><Cell ss:MergeAcross="7" ss:StyleID="Section"><Data ss:Type="String">Liquidación de Intereses</Data></Cell></Row>
 ${headerRow}
