@@ -85,7 +85,7 @@
     <section class="card" aria-labelledby="title">
       <div class="eyebrow">Xtractor HL · Protección</div>
       <h1 id="title">Extraer historia laboral</h1>
-      <p class="intro">Carga la historia laboral de Protección. El extractor lee los aportes por periodo mensual, conserva la asociación con año y empleador, y genera <b>1.txt</b> sin encabezados.</p>
+      <p class="intro">Carga la historia laboral escaneada de Protección. El lector reconoce los bloques por año y empleador, extrae mes, IBC y días cotizados mediante OCR, y genera <b>0.txt</b> y <b>1.txt</b>.</p>
       <label class="drop" for="pdfFile"><strong>Selecciona o arrastra aquí un PDF</strong><span>El procesamiento comienza al elegir el archivo.</span><input id="pdfFile" type="file" accept="application/pdf,.pdf"></label>
       <p class="privacy">El PDF se procesa en este navegador. Se requiere Internet para cargar el lector PDF; el documento no se envía a un servidor.</p>
       <div id="status" class="status" role="status" aria-live="polite"></div>
@@ -138,6 +138,17 @@
       for(const row of rows)row.items.sort((a,b)=>a.x-b.x);
       return rows;
     }
+    function groupOCRWords(words,pageHeight,scale){
+      const rows=[];
+      for(const word of words.filter(entry=>entry.text?.trim()&&(entry.confidence??0)>=20)){
+        const center=(word.bbox.y0+word.bbox.y1)/2;
+        let row=rows.find(candidate=>Math.abs(candidate.center-center)<Math.max(7,(word.bbox.y1-word.bbox.y0)*0.55));
+        if(!row){row={center,items:[]};rows.push(row);}
+        row.items.push({x:word.bbox.x0/scale,s:word.text.trim()});
+      }
+      for(const row of rows){row.y=(pageHeight-row.center)/scale;row.items.sort((a,b)=>a.x-b.x);}
+      return rows.sort((a,b)=>b.y-a.y);
+    }
     function rowText(row){return row.items.map(item=>item.s).join(' ').replace(/\s+/g,' ').trim();}
     function monthItem(row){return row.items.find(item=>/^(19|20)\d{2}[/-](0[1-9]|1[0-2])$/.test(item.s));}
     function numericSalary(row,anchor){
@@ -169,13 +180,33 @@
     }
     function getIdentity(pages){
       const first=[...(pages[0]||[])].sort((a,b)=>b.y-a.y);let name='',identification='',issued='';
-      for(const row of first){
+      for(let index=0;index<first.length;index++){
+        const row=first[index];
         const text=rowText(row);
         if(!name){const found=text.match(/Nombre del afiliado:\s*(.+?)(?:\s*\|\s*Identificaci[oó]n:|$)/i);if(found)name=found[1].trim();}
         if(!identification){const found=text.match(/Identificaci[oó]n:\s*(.+)$/i);if(found)identification=found[1].trim();}
-        if(!issued){const found=text.match(/Fecha de generaci[oó]n:\s*(\d{2}\/\d{2}\/\d{4})/i);if(found)issued=found[1];}
+        if(!issued){const found=text.match(/Fecha de generaci[oó]n:\s*(\d{1,2}\/\d{1,2}\/\d{4}|\d{1,2}\s+de\s+[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+\s+de\s+\d{4})/i);if(found)issued=normalizeIssuedDate(found[1]);}
+        if(!name&&normalize(text).includes('NOMBRE DEL AFILIADO'))name=nearbyText(first,index,'name');
+        if(!identification&&normalize(text)==='IDENTIFICACION')identification=nearbyText(first,index,'id');
+        if(!name){const candidate=text.match(/([A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑa-záéíóúüñ]+(?:\s+[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑa-záéíóúüñ]+){1,6})/);if(candidate&&!/HISTORIA LABORAL|PROTECCION|NOMBRE DEL AFILIADO/i.test(candidate[1]))name=candidate[1].trim();}
+        if(!identification){const candidate=text.match(/\bCC\s*([\d.]{6,14})\b/i);if(candidate)identification=candidate[1].replace(/\D/g,'');}
       }
       return {name,identification,issued};
+    }
+    function nearbyText(rows,index,kind){
+      for(let distance=1;distance<=2;distance++){
+        const row=rows[index-distance];if(!row)continue;
+        const value=rowText(row).replace(/^CC\s*/i,'').trim();
+        if(kind==='id'&&/[\d]{6,}/.test(value))return value;
+        if(kind==='name'&&/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/.test(value)&&!/^HISTORIA LABORAL$/i.test(value)&&!/^PROTECCION$/i.test(value))return value;
+      }
+      return '';
+    }
+    function normalizeIssuedDate(value){
+      const numeric=String(value).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(numeric)return `${numeric[1].padStart(2,'0')}/${numeric[2].padStart(2,'0')}/${numeric[3]}`;
+      const match=String(value).match(/^(\d{1,2})\s+de\s+([A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)\s+de\s+(\d{4})$/i);if(!match)return value;
+      const months={enero:'01',febrero:'02',marzo:'03',abril:'04',mayo:'05',junio:'06',julio:'07',agosto:'08',septiembre:'09',setiembre:'09',octubre:'10',noviembre:'11',diciembre:'12'};
+      return `${match[1].padStart(2,'0')}/${months[normalize(match[2]).toLowerCase()]||'01'}/${match[3]}`;
     }
     function decimalFromRows(rows,startIndex,markerX=null,maxRows=7){
       for(let i=startIndex+1;i<Math.min(rows.length,startIndex+maxRows+1);i++){
@@ -195,17 +226,30 @@
       const rows=[...(pages[0]||[])].sort((a,b)=>b.y-a.y),fields={other:'',protection:'',total:''};
       for(let i=0;i<rows.length;i++){
         const windowText=normalize(rows.slice(i,i+3).map(rowText).join(' '));
+        const labelText=normalize(rowText(rows[i]));
         const otherLabel=rows[i].items.find(item=>normalize(item.s).includes('SEMANAS OTRO'));
         const protectionLabel=rows[i].items.find(item=>normalize(item.s).includes('SEMANAS PROTECCION'));
         if(!fields.other&&otherLabel&&windowText.includes('SEMANAS OTRO REGIMEN'))fields.other=decimalFromRows(rows,i,otherLabel.x);
         if(!fields.protection&&protectionLabel&&windowText.includes('SEMANAS PROTECCION'))fields.protection=decimalFromRows(rows,i,protectionLabel.x);
+        if(!fields.other&&labelText.includes('SEMANAS OTROS FONDOS DE PENSION'))fields.other=decimalNearLabel(rows,i);
+        if(!fields.protection&&(labelText.includes('SALDO PROTECCION')||labelText.includes('SEMANAS EN PROTECCION')))fields.protection=decimalNearLabel(rows,i);
         const totalMatch=rowText(rows[i]).match(/Total\s+Semanas\s+cotizadas:\s*([\d.,]+)/i);
         if(totalMatch)fields.total=normalizeDecimal(totalMatch[1]);
         const totalLabel=rows[i].items.find(item=>normalize(item.s).includes('TOTAL SEMANAS'));
         if(!fields.total&&totalLabel&&windowText.includes('TOTAL SEMANAS COTIZADAS'))fields.total=decimalFromRows(rows,i,totalLabel.x);
+        if(!fields.total&&labelText.includes('TOTAL SEMANAS COTIZADAS'))fields.total=decimalNearLabel(rows,i);
       }
       if(!fields.total&&fields.other&&fields.protection)fields.total=(Number(fields.other)+Number(fields.protection)).toFixed(2);
       return fields;
+    }
+    function decimalNearLabel(rows,index){
+      for(let distance=1;distance<=3;distance++){
+        const row=rows[index-distance];if(!row)continue;
+        const candidate=row.items.find(item=>/^\d{1,4}(?:[.,]\d{3})*[.,]\d{2}$/.test(item.s));
+        if(candidate)return normalizeDecimal(candidate.s);
+      }
+      const sameRow=rows[index]?.items.find(item=>/^\d{1,4}(?:[.,]\d{3})*[.,]\d{2}$/.test(item.s));
+      return sameRow?normalizeDecimal(sameRow.s):'';
     }
     function contributionRange(pages){
       for(const page of pages)for(const row of [...page].sort((a,b)=>b.y-a.y)){
@@ -233,9 +277,15 @@
           if(!month||!year||!employer)continue;
           const [yy,mm]=month.s.replace('-','/').split('/').map(Number);
           if(yy!==year)year=yy;
-          const daysItem=row.items.find(item=>item.x>=month.x+170&&item.x<month.x+290&&/^\d{1,2}$/.test(item.s));
+          // En la impresión escaneada nueva, “Días cotizados” queda mucho más
+          // a la derecha del mes. Se usa una ventana amplia para tolerar OCR y
+          // diferencias de escala sin confundir el IBC con los días.
+          const dayCandidates=row.items.map(item=>({item,value:Number(item.s.replace(/[Oo]/g,'0').replace(/[Il|]/g,'1'))}))
+            .filter(candidate=>candidate.item.x>=month.x+175&&candidate.item.x<month.x+410&&/^\d{1,2}$/.test(String(candidate.value))&&candidate.value>=0&&candidate.value<=31)
+            .sort((a,b)=>a.item.x-b.item.x);
+          const daysItem=dayCandidates[0]?.item;
           if(!daysItem)continue;
-          const days=Number(daysItem.s);
+          const days=Number(daysItem.s.replace(/[Oo]/g,'0').replace(/[Il|]/g,'1'));
           if(days<0||days>31)continue;
           const rawSalary=numericSalary(row,month),salario=salaryNumber(rawSalary);
           const dateLimit=monthDays(yy,mm),endDay=days===0?0:Math.min(days,dateLimit);
@@ -306,6 +356,43 @@
       finally{downloadButton.disabled=false;}
     }
     async function isPdf(file){if(file.type.toLowerCase().includes('pdf'))return true;return new TextDecoder().decode(await file.slice(0,1024).arrayBuffer()).includes('%PDF-');}
+    async function readScannedPages(pdf,neededPages){
+      setStatus('Esta impresión está escaneada. Preparando lectura OCR en el navegador…');
+      const OCR_VERSION='7.0.0',OCR_SCRIPT=`https://cdn.jsdelivr.net/npm/tesseract.js@${OCR_VERSION}/dist/tesseract.min.js`;
+      if(typeof window.Tesseract?.createWorker!=='function'){
+        await new Promise((resolve,reject)=>{
+          const script=document.createElement('script');script.src=OCR_SCRIPT;script.async=true;
+          script.onload=resolve;script.onerror=()=>reject(new Error('No se pudo cargar el lector OCR. Revisa la conexión a Internet e inténtalo de nuevo.'));
+          document.head.append(script);
+        });
+      }
+      const createWorker=window.Tesseract?.createWorker;
+      if(typeof createWorker!=='function')throw new Error('El lector OCR no quedó disponible en este navegador.');
+      const totalPages=neededPages.filter(Boolean).length;
+      let completedPages=0,currentPageNumber=0;
+      const worker=await createWorker('spa+eng',1,{logger:message=>{
+        if(message.status==='loading language traineddata')setStatus('Descargando los datos de lectura en español e inglés…');
+        else if(message.status==='recognizing text'){
+          const overallProgress=totalPages?Math.min(100,Math.round(((completedPages+(message.progress||0))/totalPages)*100)):100;
+          setStatus(`Leyendo la impresión escaneada · página ${currentPageNumber} de ${pdf.numPages} · ${overallProgress}% total`);
+        }
+      }});
+      const pages=[];
+      try{
+        for(let n=1;n<=pdf.numPages;n++){
+          if(!neededPages[n-1]){pages.push(null);continue;}
+          currentPageNumber=n;
+          const page=await pdf.getPage(n),scale=1.8,viewport=page.getViewport({scale}),canvas=document.createElement('canvas');
+          canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+          await page.render({canvasContext:canvas.getContext('2d',{willReadFrequently:true}),viewport}).promise;
+          const recognized=await worker.recognize(canvas);
+          pages.push(groupOCRWords(recognized.data.words||[],canvas.height,scale));
+          completedPages++;
+          canvas.width=canvas.height=0;
+        }
+      }finally{await worker.terminate();}
+      return pages;
+    }
     async function extract(file){
       results.classList.remove('show');outputs={client:null,periods:null};activeFile=null;overlapBox.classList.remove('show');
       if(!file||!(await isPdf(file))){setStatus('El archivo seleccionado no parece ser un PDF válido.','error');return;}
@@ -316,17 +403,29 @@
         task.onPassword=(updatePassword,reason)=>{const bad=reason===(pdfjs.PasswordResponses?.INCORRECT_PASSWORD??2);const password=window.prompt(bad?'La contraseña no es correcta. Inténtalo otra vez:':'Este PDF está protegido. Escribe la contraseña para continuar:');if(password===null){setStatus('Lectura cancelada.');task.destroy();return;}updatePassword(password);};
         const pdf=await task.promise,pages=[];
         for(let n=1;n<=pdf.numPages;n++)pages.push(groupRows((await(await pdf.getPage(n)).getTextContent()).items));
-        const pageOneText=normalize((pages[0]||[]).flatMap(row=>row.items.map(item=>item.s)).join(' '));
+        let scanned=pages.some(page=>page.length===0);
+        const selectableText=normalize(pages.flatMap(page=>page.flatMap(row=>row.items.map(item=>item.s))).join(' '));
+        const textLayerIncomplete=!selectableText.includes('PROTECCION')||!selectableText.includes('HISTORIA LABORAL')||
+          (!selectableText.includes('DIAS COTIZADOS')&&!selectableText.includes('INGRESO BASE COTIZACION'));
+        if(scanned||textLayerIncomplete){
+          // Algunos PDF escaneados tienen una capa de texto parcial (por ejemplo,
+          // solo pie de página). En ese caso hacemos OCR de todas las páginas,
+          // para no mezclar lecturas parciales con el reconocimiento de imagen.
+          const scannedPages=await readScannedPages(pdf,pages.map(()=>true));
+          for(let index=0;index<pages.length;index++)pages[index]=scannedPages[index]||pages[index];
+          scanned=true;
+        }
         const allText=normalize(pages.flatMap(page=>page.flatMap(row=>row.items.map(item=>item.s))).join(' '));
-        const protectionIdentified=pageOneText.includes('PROTECCION')&&allText.includes('HISTORIA LABORAL')&&(
+        const protectionIdentified=allText.includes('PROTECCION')&&allText.includes('HISTORIA LABORAL')&&(
           allText.includes('INGRESO BASE COTIZACION')||allText.includes('DIAS COTIZADOS')||allText.includes('SEMANAS PROTECCION')
         );
         if(!protectionIdentified)throw new Error('Este archivo no corresponde a una historia laboral de Protección. Verifica el fondo que emitió el PDF y selecciona la historia laboral de Protección.');
         const identity=getIdentity(pages),records=parseRows(pages),headerWeeks=weeksFromHeader(pages),range=contributionRange(pages);
-        if(!identity.name)throw new Error('No pude leer el nombre del afiliado. Comprueba que el PDF tenga texto seleccionable.');
+        if(!identity.name)throw new Error('No pude leer el nombre del afiliado. Comprueba que el PDF esté legible y que la primera página incluya los datos del afiliado.');
         if(!allText.includes('DIAS COTIZADOS')&&!records.length)throw new Error('Este extracto no incluye el campo “días cotizados”. Debes conseguir una historia laboral de Protección que venga con días cotizados para poder continuar.');
         if(!records.length)throw new Error('Reconocí el documento, pero no pude leer los periodos mensuales. El diseño del PDF puede haber cambiado o ser una imagen escaneada.');
-        const zeroDays=records.filter(row=>row.days===0).length;
+        const monthRows=pages.flatMap(page=>page||[]).filter(row=>monthItem(row)).length;
+        if(monthRows>records.length)throw new Error(`La lectura detectó ${monthRows} filas con periodo, pero solo pudo validar ${records.length} porque faltan datos de empleador o días en algunas filas. No genero archivos incompletos. Intenta con un PDF más nítido o verifica el documento.`);
         const suggestions=assignSimultaneous(records),text=makeOutput(records),validRecords=records.filter(row=>row.days>0);
         const captured=Math.round(validRecords.reduce((sum,row)=>sum+row.total,0)*100)/100,reported=decimalNumber(headerWeeks.total);
         const difference=reported===null?null:Math.round((reported-captured)*100)/100;
@@ -338,8 +437,7 @@
         capturedWeeksBox.textContent=fmtWeeks(captured);
         weekDifferenceBox.textContent=difference===null?'No disponible':difference>0?`+${fmtWeeks(difference)}`:fmtWeeks(difference);
         showOverlaps(suggestions);results.classList.add('show');
-        const overlapMessage=suggestions.length?`Encontré ${fmtWeeks(suggestions.reduce((sum,item)=>sum+item.weeks,0))} semanas simultáneas sugeridas para revisar.`:'No encontré meses con excedentes simultáneos.';
-        setStatus(`Extracción terminada. ${overlapMessage}${zeroDays?` Se omitieron ${zeroDays} periodos con cero días cotizados.`:''}`,'success');
+        statusBox.textContent='';statusBox.className='status';
       }catch(error){if(statusBox.textContent==='Lectura cancelada.')return;console.error(error);setStatus(error.message||'No se pudo leer el PDF.','error');}
     }
     input.addEventListener('change',event=>{const file=event.target.files?.[0];input.value='';if(file)extract(file);});
