@@ -1,0 +1,1332 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Exhodus — Liquidador de Intereses</title>
+  <style>
+    /* ==========================================================================
+       ESTILOS ENCAPSULADOS PARA MÓDULO DE DASHBOARD (#exhodus-module)
+       Sin dependencias externas ni CDN — 100% autocontenido
+       ========================================================================== */
+    :root {
+      --ex-bg: #f4f6f9;
+      --ex-surface: #ffffff;
+      --ex-primary: #0f2942;
+      --ex-primary-light: #1e4268;
+      --ex-accent: #2563eb;
+      --ex-accent-hover: #1d4ed8;
+      --ex-border: #dce2ea;
+      --ex-text: #1e293b;
+      --ex-text-muted: #64748b;
+      --ex-success-bg: #ecfdf5;
+      --ex-success-border: #a7f3d0;
+      --ex-success-text: #065f46;
+      --ex-warn-bg: #fffbeb;
+      --ex-warn-border: #fde68a;
+      --ex-warn-text: #92400e;
+      --ex-danger: #dc2626;
+      --ex-danger-bg: #fef2f2;
+      --ex-radius: 10px;
+      --ex-shadow: 0 2px 8px rgba(15, 41, 66, 0.06);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background-color: var(--ex-bg);
+      color: var(--ex-text);
+      line-height: 1.45;
+    }
+
+    #exhodus-module {
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+
+    /* Encabezado del módulo */
+    .ex-header {
+      background: linear-gradient(135deg, var(--ex-primary) 0%, var(--ex-primary-light) 100%);
+      color: #ffffff;
+      padding: 20px 24px;
+      border-radius: var(--ex-radius);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 18px;
+      box-shadow: var(--ex-shadow);
+    }
+
+    .ex-brand h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      letter-spacing: 0.4px;
+      font-weight: 700;
+    }
+
+    .ex-brand p {
+      margin: 4px 0 0;
+      font-size: 0.85rem;
+      color: #cbd5e1;
+    }
+
+    .ex-status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .ex-badge {
+      font-size: 0.78rem;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+    }
+
+    .ex-badge.ok {
+      background: rgba(16, 185, 129, 0.2);
+      border-color: rgba(16, 185, 129, 0.5);
+      color: #d1fae5;
+    }
+
+    .ex-badge.warn {
+      background: rgba(245, 158, 11, 0.22);
+      border-color: rgba(245, 158, 11, 0.55);
+      color: #fef3c7;
+    }
+
+    /* Tarjetas y secciones */
+    .ex-card {
+      background: var(--ex-surface);
+      border: 1px solid var(--ex-border);
+      border-radius: var(--ex-radius);
+      padding: 20px;
+      margin-bottom: 18px;
+      box-shadow: var(--ex-shadow);
+    }
+
+    .ex-card-title {
+      margin: 0 0 14px;
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--ex-primary);
+      border-bottom: 1px solid var(--ex-border);
+      padding-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Grid responsivo */
+    .ex-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+    }
+
+    .ex-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+
+    .ex-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .ex-field label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--ex-text-muted);
+    }
+
+    .ex-field input,
+    .ex-field select {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--ex-border);
+      border-radius: 7px;
+      font-size: 0.92rem;
+      color: var(--ex-text);
+      background: #ffffff;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .ex-field input:focus,
+    .ex-field select:focus {
+      outline: none;
+      border-color: var(--ex-accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    .ex-hint {
+      font-size: 0.74rem;
+      color: var(--ex-text-muted);
+    }
+
+    /* Botones */
+    .ex-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border-radius: 7px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background-color 0.15s, transform 0.05s;
+    }
+
+    .ex-btn:active {
+      transform: translateY(1px);
+    }
+
+    .ex-btn-primary {
+      background: var(--ex-accent);
+      color: #ffffff;
+    }
+
+    .ex-btn-primary:hover {
+      background: var(--ex-accent-hover);
+    }
+
+    .ex-btn-secondary {
+      background: #ffffff;
+      color: var(--ex-primary);
+      border-color: var(--ex-border);
+    }
+
+    .ex-btn-secondary:hover {
+      background: #f8fafc;
+    }
+
+    .ex-btn-header {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.28);
+      padding: 7px 12px;
+      font-size: 0.8rem;
+    }
+
+    .ex-btn-header:hover {
+      background: rgba(255, 255, 255, 0.24);
+    }
+
+    .ex-btn-danger {
+      background: var(--ex-danger-bg);
+      color: var(--ex-danger);
+      border-color: #fecaca;
+      padding: 7px 10px;
+      font-size: 0.8rem;
+    }
+
+    .ex-btn-danger:hover {
+      background: #fee2e2;
+    }
+
+    .ex-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--ex-border);
+    }
+
+    /* Mensajes internos (reemplaza alert) */
+    .ex-alert {
+      padding: 11px 14px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      margin-bottom: 14px;
+      display: none;
+    }
+
+    .ex-alert.show {
+      display: block;
+    }
+
+    .ex-alert.error {
+      background: var(--ex-danger-bg);
+      border: 1px solid #fecaca;
+      color: #991b1b;
+    }
+
+    .ex-alert.warning {
+      background: var(--ex-warn-bg);
+      border: 1px solid var(--ex-warn-border);
+      color: var(--ex-warn-text);
+    }
+
+    .ex-alert.info {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e40af;
+    }
+
+    /* Lista dinámica de abonos */
+    .ex-abonos-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ex-abono-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 10px;
+      align-items: end;
+      padding: 10px 12px;
+      background: #f8fafc;
+      border: 1px solid var(--ex-border);
+      border-radius: 8px;
+    }
+
+    .ex-empty-abonos {
+      font-size: 0.84rem;
+      color: var(--ex-text-muted);
+      padding: 10px 0 2px;
+    }
+
+    /* Tasas manuales */
+    .ex-manual-box {
+      margin-top: 12px;
+      padding: 12px;
+      background: #f8fafc;
+      border: 1px dashed var(--ex-accent);
+      border-radius: 8px;
+      display: none;
+    }
+
+    .ex-manual-box.show {
+      display: block;
+    }
+
+    /* Resultados */
+    #ex-results {
+      display: none;
+    }
+
+    #ex-results.show {
+      display: block;
+    }
+
+    /* Encabezado formal del informe */
+    .ex-report-meta {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      padding: 14px;
+      background: #f8fafc;
+      border: 1px solid var(--ex-border);
+      border-radius: 8px;
+      margin-bottom: 16px;
+      font-size: 0.85rem;
+    }
+
+    .ex-report-meta div strong {
+      display: block;
+      color: var(--ex-text-muted);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    /* Tarjetas KPI */
+    .ex-kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .ex-kpi {
+      background: #ffffff;
+      border: 1px solid var(--ex-border);
+      border-radius: 8px;
+      padding: 13px 14px;
+    }
+
+    .ex-kpi.highlight {
+      background: var(--ex-primary);
+      color: #ffffff;
+      border-color: var(--ex-primary);
+    }
+
+    .ex-kpi-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      color: var(--ex-text-muted);
+      font-weight: 600;
+    }
+
+    .ex-kpi.highlight .ex-kpi-label {
+      color: #cbd5e1;
+    }
+
+    .ex-kpi-value {
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+
+    /* Tabla cronológica compacta */
+    .ex-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--ex-border);
+      border-radius: 8px;
+    }
+
+    table.ex-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.83rem;
+      min-width: 720px;
+    }
+
+    table.ex-table thead th {
+      background: var(--ex-primary);
+      color: #ffffff;
+      text-align: left;
+      padding: 10px 9px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    table.ex-table thead th.num,
+    table.ex-table tbody td.num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    table.ex-table thead th.center,
+    table.ex-table tbody td.center {
+      text-align: center;
+    }
+
+    table.ex-table tbody td {
+      padding: 8px 9px;
+      border-bottom: 1px solid #edf2f7;
+    }
+
+    table.ex-table tbody tr:nth-child(even) {
+      background: #fafbfd;
+    }
+
+    .ex-tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+    }
+
+    .ex-tag-plazo {
+      background: #e0f2fe;
+      color: #0369a1;
+    }
+
+    .ex-tag-mora {
+      background: #fef3c7;
+      color: #92400e;
+    }
+
+    /* Fila resaltada de ABONO */
+    table.ex-table tbody tr.ex-row-abono {
+      background: var(--ex-success-bg) !important;
+      color: var(--ex-success-text);
+      font-weight: 600;
+    }
+
+    table.ex-table tbody tr.ex-row-abono td {
+      border-top: 1px solid var(--ex-success-border);
+      border-bottom: 1px solid var(--ex-success-border);
+    }
+
+    .ex-abono-detail {
+      font-size: 0.78rem;
+      font-weight: 500;
+      display: block;
+      margin-top: 2px;
+    }
+
+    /* Cuadro de totalización final */
+    .ex-summary-box {
+      margin-top: 18px;
+      max-width: 480px;
+      margin-left: auto;
+      border: 1px solid var(--ex-border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .ex-summary-title {
+      background: #f1f5f9;
+      padding: 10px 14px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: var(--ex-primary);
+      border-bottom: 1px solid var(--ex-border);
+    }
+
+    .ex-summary-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 14px;
+      font-size: 0.86rem;
+      border-bottom: 1px solid #f1f5f9;
+    }
+
+    .ex-summary-row.sub {
+      color: var(--ex-text-muted);
+      font-size: 0.8rem;
+      padding-left: 26px;
+      background: #fafbfd;
+    }
+
+    .ex-summary-row.total {
+      background: var(--ex-primary);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 0.98rem;
+      border-bottom: none;
+    }
+
+    @media (max-width: 640px) {
+      body { padding: 10px; }
+      .ex-abono-row { grid-template-columns: 1fr; }
+      .ex-summary-box { max-width: 100%; }
+    }
+
+    /* ==========================================================================
+       ESTILOS DE IMPRESIÓN / PDF FORMAL
+       ========================================================================== */
+    @media print {
+      body {
+        background: #ffffff;
+        padding: 0;
+        color: #000000;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .ex-card {
+        border: none;
+        box-shadow: none;
+        padding: 0;
+      }
+      .ex-header {
+        background: #ffffff !important;
+        color: #000000 !important;
+        border: 1px solid #000000;
+        box-shadow: none;
+        padding: 12px 16px;
+      }
+      .ex-brand p {
+        color: #333333;
+      }
+      .ex-table-wrap {
+        overflow: visible;
+        border: 1px solid #999999;
+      }
+      table.ex-table {
+        min-width: auto;
+        font-size: 0.76rem;
+      }
+      table.ex-table thead th {
+        background: #e2e8f0 !important;
+        color: #000000 !important;
+        border-bottom: 1px solid #000000;
+      }
+      .ex-kpi.highlight,
+      .ex-summary-row.total {
+        background: #e2e8f0 !important;
+        color: #000000 !important;
+        border: 1px solid #000000;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div id="exhodus-module">
+  <!-- ENCABEZADO -->
+  <header class="ex-header">
+    <div class="ex-brand">
+      <h1>EXHODUS — Liquidador de Intereses</h1>
+      <p>Liquidación cronológica de intereses de plazo, mora y control de abonos</p>
+    </div>
+    <div class="ex-status-bar no-print">
+      <span id="ex-rate-status" class="ex-badge">Cargando tasas Superfinanciera...</span>
+      <button type="button" id="btn-refresh-rates" class="ex-btn ex-btn-header">Actualizar Tasas</button>
+    </div>
+  </header>
+
+  <!-- BANNER DE MENSAJES -->
+  <div id="ex-alert" class="ex-alert no-print" role="alert"></div>
+
+  <!-- FORMULARIO DE ENTRADA -->
+  <section class="ex-card no-print">
+    <h2 class="ex-card-title">1. Datos de la Firma y del Cliente</h2>
+    <div class="ex-grid-2">
+      <div class="ex-grid">
+        <div class="ex-field">
+          <label for="firma-nombre">Nombre de la Firma</label>
+          <input type="text" id="firma-nombre" placeholder="Ej. Su Pensión Plus" value="Su Pensión Plus">
+        </div>
+        <div class="ex-field">
+          <label for="firma-nit">NIT de la Firma</label>
+          <input type="text" id="firma-nit" placeholder="Ej. 900.123.456-7">
+        </div>
+      </div>
+      <div class="ex-grid">
+        <div class="ex-field">
+          <label for="cliente-nombre">Nombre del Cliente / Demandado</label>
+          <input type="text" id="cliente-nombre" placeholder="Nombre completo o razón social">
+        </div>
+        <div class="ex-field">
+          <label for="cliente-nit">NIT / Cédula del Cliente</label>
+          <input type="text" id="cliente-nit" placeholder="Documento de identidad">
+        </div>
+        <div class="ex-field">
+          <label for="proceso-radicado">Radicado / Referencia (Opcional)</label>
+          <input type="text" id="proceso-radicado" placeholder="Ej. 63001-31-03-001-2024-00123">
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ex-card no-print">
+    <h2 class="ex-card-title">2. Parámetros de Liquidación</h2>
+    <div class="ex-grid">
+      <div class="ex-field">
+        <label for="capital">Capital Inicial (COP)</label>
+        <input type="number" id="capital" min="0" step="any" value="10000000" placeholder="Ej. 10000000">
+        <span id="capital-preview" class="ex-hint">$10.000.000</span>
+      </div>
+
+      <div class="ex-field">
+        <label for="decimales">Decimales en Moneda</label>
+        <select id="decimales">
+          <option value="0">0 decimales (ej. $10.000)</option>
+          <option value="2" selected>2 decimales (ej. $10.000,00)</option>
+          <option value="3">3 decimales (ej. $10.000,000)</option>
+        </select>
+      </div>
+
+      <div class="ex-field">
+        <label for="base-dias">Base de Días</label>
+        <select id="base-dias">
+          <option value="real" selected>Calendario real (28/29/30/31 días)</option>
+          <option value="comercial">Comercial / Laboral (30 días)</option>
+        </select>
+      </div>
+
+      <div class="ex-field">
+        <label for="modo-tasas">Origen de Tasas</label>
+        <select id="modo-tasas">
+          <option value="superfinanciera" selected>Tasas Superfinanciera (Automático)</option>
+          <option value="manual">Tasas Manuales / Pactadas</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Fechas simplificadas -->
+    <div class="ex-grid" style="margin-top: 14px;">
+      <div class="ex-field">
+        <label for="fecha-plazo-desde">Intereses de Plazo desde (Opcional)</label>
+        <input type="date" id="fecha-plazo-desde" value="2023-01-01">
+        <span class="ex-hint">Déjalo vacío si solo liquidas mora.</span>
+      </div>
+
+      <div class="ex-field">
+        <label for="fecha-mora-desde">Intereses de Mora desde</label>
+        <input type="date" id="fecha-mora-desde" value="2024-01-01">
+        <span class="ex-hint">El plazo termina el día anterior a esta fecha.</span>
+      </div>
+
+      <div class="ex-field">
+        <label for="fecha-hasta">Liquidar Intereses hasta</label>
+        <input type="date" id="fecha-hasta" value="2026-11-30">
+        <span class="ex-hint">Fecha de corte final de la liquidación.</span>
+      </div>
+    </div>
+
+    <!-- Tasas manuales -->
+    <div id="manual-rates-box" class="ex-manual-box">
+      <div class="ex-grid">
+        <div class="ex-field">
+          <label for="tasa-plazo-manual">Tasa de Plazo Mensual (%)</label>
+          <input type="number" id="tasa-plazo-manual" min="0" step="0.001" placeholder="Ej. 1.50">
+        </div>
+        <div class="ex-field">
+          <label for="tasa-mora-manual">Tasa de Mora Mensual (%)</label>
+          <input type="number" id="tasa-mora-manual" min="0" step="0.001" placeholder="Ej. 2.50">
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECCIÓN DINÁMICA DE ABONOS -->
+  <section class="ex-card no-print">
+    <h2 class="ex-card-title">
+      <span>3. Registro de Abonos / Pagos Parciales</span>
+      <button type="button" id="btn-add-abono" class="ex-btn ex-btn-secondary">+ Agregar abono</button>
+    </h2>
+    <div id="abonos-container" class="ex-abonos-list">
+      <div class="ex-empty-abonos" id="abonos-empty-msg">No se han registrado abonos. Haz clic en "+ Agregar abono" si existen pagos parciales.</div>
+    </div>
+
+    <div class="ex-actions">
+      <button type="button" id="btn-liquidar" class="ex-btn ex-btn-primary">Liquidar Intereses</button>
+      <button type="button" id="btn-nueva" class="ex-btn ex-btn-secondary">Nueva Liquidación</button>
+      <button type="button" id="btn-imprimir" class="ex-btn ex-btn-secondary" style="margin-left: auto;">Imprimir / Guardar PDF</button>
+    </div>
+  </section>
+
+  <!-- RESULTADOS DEL INFORME -->
+  <section id="ex-results" class="ex-card">
+    <h2 class="ex-card-title">
+      <span>Informe Cronológico de Liquidación</span>
+      <span id="ex-print-date" style="font-size: 0.78rem; font-weight: 500; color: var(--ex-text-muted);"></span>
+    </h2>
+
+    <!-- Encabezado formal del informe -->
+    <div id="ex-report-meta" class="ex-report-meta"></div>
+
+    <!-- Tarjetas de resumen -->
+    <div id="ex-kpis" class="ex-kpis"></div>
+
+    <!-- Tabla compacta -->
+    <div class="ex-table-wrap">
+      <table class="ex-table">
+        <thead>
+          <tr>
+            <th>Desde</th>
+            <th>Hasta</th>
+            <th class="center">Días</th>
+            <th>Tipo</th>
+            <th class="num">Tasa Mes</th>
+            <th class="num">Interés Periodo</th>
+            <th class="num">Interés Acumulado</th>
+            <th class="num">Saldo Capital</th>
+          </tr>
+        </thead>
+        <tbody id="ex-table-body"></tbody>
+      </table>
+    </div>
+
+    <!-- Cuadro de totalización final -->
+    <div id="ex-summary-box" class="ex-summary-box"></div>
+  </section>
+</div>
+
+<script>
+  (function () {
+    "use strict";
+
+    // URL oficial del CSV publicado de Superfinanciera (pestaña Int_Mora)
+    const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTdNthPefIWQeMwHGvb9u28aPwn6tCOgTXpirgCAZVDzm4_LK51uTNsA70BhZg37581zj9k2SaC-UKa/pub?gid=1472234779&single=true&output=csv";
+
+    // Respaldo mínimo (2023-2026) por si falla la red o CORS en pruebas locales
+    const FALLBACK_RATES = {
+      "2023-1": 0.4326, "2023-2": 0.4527, "2023-3": 0.4626, "2023-4": 0.4709,
+      "2023-5": 0.4541, "2023-6": 0.4464, "2023-7": 0.4404, "2023-8": 0.4313,
+      "2023-9": 0.4205, "2023-10": 0.3956, "2023-11": 0.3828, "2023-12": 0.3756,
+      "2024-1": 0.3498, "2024-2": 0.3497, "2024-3": 0.3330, "2024-4": 0.3309,
+      "2024-5": 0.3153, "2024-6": 0.3084, "2024-7": 0.2949, "2024-8": 0.2921,
+      "2024-9": 0.2885, "2024-10": 0.2817, "2024-11": 0.2790, "2024-12": 0.2639,
+      "2025-1": 0.2489, "2025-2": 0.2627, "2025-3": 0.2492, "2025-4": 0.2562,
+      "2025-5": 0.2597, "2025-6": 0.2555, "2025-7": 0.2478, "2025-8": 0.2517,
+      "2025-9": 0.2501, "2025-10": 0.2436, "2025-11": 0.2499, "2025-12": 0.2499
+    };
+
+    let ratesMap = {};
+    let latestRateKey = null;
+    let latestRateValue = 0;
+    let usingFallback = false;
+
+    // Referencias DOM
+    const elRateStatus = document.getElementById("ex-rate-status");
+    const elAlert = document.getElementById("ex-alert");
+    const elCapital = document.getElementById("capital");
+    const elCapitalPreview = document.getElementById("capital-preview");
+    const elModoTasas = document.getElementById("modo-tasas");
+    const elManualBox = document.getElementById("manual-rates-box");
+    const elFechaPlazo = document.getElementById("fecha-plazo-desde");
+    const elFechaMora = document.getElementById("fecha-mora-desde");
+    const elFechaHasta = document.getElementById("fecha-hasta");
+    const elAbonosContainer = document.getElementById("abonos-container");
+    const elAbonosEmpty = document.getElementById("abonos-empty-msg");
+    const elResults = document.getElementById("ex-results");
+
+    /* ========================================================================
+       UTILIDADES DE FECHA (ARITMÉTICA UTC PARA EVITAR DESFASES DE ZONA HORARIA)
+       ======================================================================== */
+    function parseDateStr(str) {
+      if (!str) return null;
+      const parts = str.split("-").map(Number);
+      if (parts.length !== 3 || parts.some(isNaN)) return null;
+      return { y: parts[0], m: parts[1], d: parts[2] };
+    }
+
+    function toUTC(dt) {
+      return Date.UTC(dt.y, dt.m - 1, dt.d);
+    }
+
+    function fromUTC(ms) {
+      const d = new Date(ms);
+      return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() };
+    }
+
+    function addDays(dt, days) {
+      return fromUTC(toUTC(dt) + days * 86400000);
+    }
+
+    function compareDates(a, b) {
+      return toUTC(a) - toUTC(b);
+    }
+
+    function daysInMonth(y, m) {
+      return new Date(Date.UTC(y, m, 0)).getUTCDate();
+    }
+
+    function formatDate(dt) {
+      const dd = String(dt.d).padStart(2, "0");
+      const mm = String(dt.m).padStart(2, "0");
+      return `${dd}/${mm}/${dt.y}`;
+    }
+
+    function toInputDate(dt) {
+      const dd = String(dt.d).padStart(2, "0");
+      const mm = String(dt.m).padStart(2, "0");
+      return `${dt.y}-${mm}-${dd}`;
+    }
+
+    /* ========================================================================
+       FORMATO DE MONEDA Y PORCENTAJE
+       ======================================================================== */
+    function formatMoney(val, decimals) {
+      const dec = typeof decimals === "number" ? decimals : 2;
+      return new Intl.NumberFormat("es-CO", {
+        style: "currency",
+        currency: "COP",
+        minimumFractionDigits: dec,
+        maximumFractionDigits: dec
+      }).format(val || 0);
+    }
+
+    function formatPercent(val) {
+      return (val * 100).toFixed(3).replace(".", ",") + "%";
+    }
+
+    function showAlert(msg, type) {
+      if (!msg) {
+        elAlert.className = "ex-alert no-print";
+        elAlert.textContent = "";
+        return;
+      }
+      elAlert.textContent = msg;
+      elAlert.className = `ex-alert no-print show ${type || "info"}`;
+    }
+
+    /* ========================================================================
+       CARGA Y PARSEO DEL CSV DE GOOGLE SHEETS
+       ======================================================================== */
+    function parseCSV(text) {
+      const map = {};
+      const lines = text.split(/\r?\n/);
+      let count = 0;
+      let maxYM = 0;
+      let maxKey = null;
+
+      for (let i = 1; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+
+        // Separar respetando comillas (ej. 1971,10,"0,27")
+        const cols = [];
+        let current = "";
+        let inQuotes = false;
+        for (let c = 0; c < line.length; c++) {
+          const ch = line[c];
+          if (ch === '"') {
+            inQuotes = !inQuotes;
+          } else if (ch === "," && !inQuotes) {
+            cols.push(current.trim());
+            current = "";
+          } else {
+            current += ch;
+          }
+        }
+        cols.push(current.trim());
+
+        if (cols.length >= 3) {
+          const year = parseInt(cols[0], 10);
+          const month = parseInt(cols[1], 10);
+          const rawRate = cols[2].replace(/"/g, "").replace(",", ".");
+          const rate = parseFloat(rawRate);
+
+          if (!isNaN(year) && !isNaN(month) && !isNaN(rate)) {
+            const key = `${year}-${month}`;
+            map[key] = rate;
+            count++;
+            const ym = year * 100 + month;
+            if (ym > maxYM) {
+              maxYM = ym;
+              maxKey = key;
+            }
+          }
+        }
+      }
+
+      return { map, count, maxKey };
+    }
+
+    async function loadRates() {
+      elRateStatus.className = "ex-badge";
+      elRateStatus.textContent = "Cargando tasas...";
+      try {
+        const res = await fetch(CSV_URL, { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const text = await res.text();
+        const parsed = parseCSV(text);
+
+        if (parsed.count === 0) throw new Error("CSV sin registros válidos");
+
+        ratesMap = parsed.map;
+        latestRateKey = parsed.maxKey;
+        latestRateValue = ratesMap[latestRateKey];
+        usingFallback = false;
+
+        const [ly, lm] = latestRateKey.split("-");
+        elRateStatus.className = "ex-badge ok";
+        elRateStatus.textContent = `Tasas cargadas: ${parsed.count} meses (hasta ${String(lm).padStart(2, "0")}/${ly})`;
+      } catch (err) {
+        ratesMap = { ...FALLBACK_RATES };
+        latestRateKey = "2025-12";
+        latestRateValue = ratesMap[latestRateKey];
+        usingFallback = true;
+
+        elRateStatus.className = "ex-badge warn";
+        elRateStatus.textContent = "Modo respaldo (2023–2025) — sin conexión al CSV";
+        showAlert("No fue posible descargar el CSV en línea (posible bloqueo de red o CORS). Se cargaron tasas de respaldo 2023–2025 para pruebas, o puedes usar Tasas Manuales.", "warning");
+      }
+    }
+
+    function getMonthlyRate(year, month, type, mode, manualPlazo, manualMora) {
+      if (mode === "manual") {
+        return {
+          rate: type === "Mora" ? manualMora / 100 : manualPlazo / 100,
+          usedFallbackLatest: false
+        };
+      }
+
+      const key = `${year}-${month}`;
+      let ea = ratesMap[key];
+      let usedFallbackLatest = false;
+
+      if (typeof ea !== "number") {
+        ea = latestRateValue;
+        usedFallbackLatest = true;
+      }
+
+      // Fórmulas exactas de conversión Superfinanciera
+      const tasaMes = type === "Mora"
+        ? Math.pow(1 + ea, 1 / 12) - 1
+        : Math.pow(1 + (ea / 1.5), 1 / 12) - 1;
+
+      return { rate: tasaMes, usedFallbackLatest };
+    }
+
+    /* ========================================================================
+       GESTIÓN DE ABONOS DINÁMICOS
+       ======================================================================== */
+    function addAbonoRow(fechaVal = "", valorVal = "") {
+      elAbonosEmpty.style.display = "none";
+      const row = document.createElement("div");
+      row.className = "ex-abono-row";
+      row.innerHTML = `
+        <div class="ex-field">
+          <label>Fecha del Pago</label>
+          <input type="date" class="abono-fecha" value="${fechaVal}">
+        </div>
+        <div class="ex-field">
+          <label>Valor del Abono (COP)</label>
+          <input type="number" class="abono-valor" min="0" step="any" placeholder="Ej. 2000000" value="${valorVal}">
+        </div>
+        <button type="button" class="ex-btn ex-btn-danger btn-del-abono" title="Eliminar abono">✕</button>
+      `;
+
+      row.querySelector(".btn-del-abono").addEventListener("click", () => {
+        row.remove();
+        if (elAbonosContainer.querySelectorAll(".ex-abono-row").length === 0) {
+          elAbonosEmpty.style.display = "block";
+        }
+      });
+
+      elAbonosContainer.appendChild(row);
+    }
+
+    function getAbonos() {
+      const rows = elAbonosContainer.querySelectorAll(".ex-abono-row");
+      const list = [];
+      rows.forEach((row) => {
+        const f = parseDateStr(row.querySelector(".abono-fecha").value);
+        const v = parseFloat(row.querySelector(".abono-valor").value);
+        if (f && !isNaN(v) && v > 0) {
+          list.push({ date: f, valor: v });
+        }
+      });
+      list.sort((a, b) => compareDates(a.date, b.date));
+      return list;
+    }
+
+    /* ========================================================================
+       MOTOR DE LIQUIDACIÓN CRONOLÓGICA CON CORTES AUTOMÁTICOS
+       ======================================================================== */
+    function liquidar() {
+      showAlert("");
+
+      const capitalInicial = parseFloat(elCapital.value);
+      if (isNaN(capitalInicial) || capitalInicial <= 0) {
+        showAlert("Ingresa un capital inicial válido mayor a cero.", "error");
+        return;
+      }
+
+      const decimals = parseInt(document.getElementById("decimales").value, 10);
+      const baseDias = document.getElementById("base-dias").value;
+      const modoTasas = elModoTasas.value;
+      const manualPlazo = parseFloat(document.getElementById("tasa-plazo-manual").value) || 0;
+      const manualMora = parseFloat(document.getElementById("tasa-mora-manual").value) || 0;
+
+      const fechaPlazo = parseDateStr(elFechaPlazo.value);
+      const fechaMora = parseDateStr(elFechaMora.value);
+      const fechaHasta = parseDateStr(elFechaHasta.value);
+
+      if (!fechaHasta) {
+        showAlert("Debes indicar la fecha final (Liquidar Intereses hasta).", "error");
+        return;
+      }
+
+      const startDate = fechaPlazo || fechaMora;
+      if (!startDate) {
+        showAlert("Debes indicar al menos la fecha de inicio de Plazo o de Mora.", "error");
+        return;
+      }
+
+      if (compareDates(startDate, fechaHasta) > 0) {
+        showAlert("La fecha de inicio no puede ser posterior a la fecha de corte final.", "error");
+        return;
+      }
+
+      if (fechaPlazo && fechaMora && compareDates(fechaMora, fechaPlazo) < 0) {
+        showAlert("La fecha de inicio de Mora no puede ser anterior a la fecha de inicio de Plazo.", "error");
+        return;
+      }
+
+      const abonos = getAbonos();
+      let saldoCapital = capitalInicial;
+      let interesAcumulado = 0;
+      let totalInteresPlazo = 0;
+      let totalInteresMora = 0;
+      let totalAbonos = 0;
+      let totalAbonoInteres = 0;
+      let totalAbonoCapital = 0;
+      let usedLatestWarning = false;
+
+      const rows = [];
+      let curr = startDate;
+      let guard = 0;
+
+      // Recorrido cronológico tramo por tramo
+      while (compareDates(curr, fechaHasta) <= 0 && guard < 5000) {
+        guard++;
+
+        const isMora = fechaMora && compareDates(curr, fechaMora) >= 0;
+        const type = isMora ? "Mora" : "Plazo";
+
+        const dim = daysInMonth(curr.y, curr.m);
+        let segEnd = { y: curr.y, m: curr.m, d: dim };
+
+        // 1. Tope: fecha final de liquidación
+        if (compareDates(segEnd, fechaHasta) > 0) {
+          segEnd = fechaHasta;
+        }
+
+        // 2. Tope: cambio de Plazo a Mora en medio del mes
+        if (type === "Plazo" && fechaMora) {
+          const plazoLimit = addDays(fechaMora, -1);
+          if (compareDates(plazoLimit, segEnd) < 0) {
+            segEnd = plazoLimit;
+          }
+        }
+
+        // 3. Tope: abono en fecha intermedia
+        const abonoEnTramo = abonos.find(
+          (a) => compareDates(a.date, curr) >= 0 && compareDates(a.date, segEnd) <= 0
+        );
+        if (abonoEnTramo) {
+          segEnd = abonoEnTramo.date;
+        }
+
+        // Cálculo de días del tramo
+        const realDays = Math.round((toUTC(segEnd) - toUTC(curr)) / 86400000) + 1;
+        let diasCalc = realDays;
+        let denom = dim;
+
+        if (baseDias === "comercial") {
+          denom = 30;
+          if (curr.d === 1 && segEnd.d === dim) {
+            diasCalc = 30;
+          } else {
+            diasCalc = Math.min(realDays, 30);
+          }
+        }
+
+        const rateInfo = getMonthlyRate(curr.y, curr.m, type, modoTasas, manualPlazo, manualMora);
+        if (rateInfo.usedFallbackLatest) usedLatestWarning = true;
+
+        const interesPeriodo = saldoCapital * rateInfo.rate * (diasCalc / denom);
+        interesAcumulado += interesPeriodo;
+
+        if (type === "Mora") {
+          totalInteresMora += interesPeriodo;
+        } else {
+          totalInteresPlazo += interesPeriodo;
+        }
+
+        rows.push({
+          kind: "period",
+          desde: curr,
+          hasta: segEnd,
+          dias: diasCalc,
+          type,
+          tasaMes: rateInfo.rate,
+          interesPeriodo,
+          interesAcumulado,
+          saldoCapital
+        });
+
+        // Aplicar todos los abonos que coincidan con segEnd (imputación en cascada)
+        const abonosHoy = abonos.filter((a) => compareDates(a.date, segEnd) === 0);
+        for (const ab of abonosHoy) {
+          const pago = ab.valor;
+          const aInteres = Math.min(pago, interesAcumulado);
+          interesAcumulado = Math.max(0, interesAcumulado - aInteres);
+
+          const remanente = pago - aInteres;
+          const aCapital = Math.min(remanente, saldoCapital);
+          saldoCapital = Math.max(0, saldoCapital - aCapital);
+
+          totalAbonos += pago;
+          totalAbonoInteres += aInteres;
+          totalAbonoCapital += aCapital;
+
+          rows.push({
+            kind: "abono",
+            fecha: segEnd,
+            pago,
+            aInteres,
+            aCapital,
+            nuevoSaldoInteres: interesAcumulado,
+            nuevoSaldoCapital: saldoCapital
+          });
+        }
+
+        curr = addDays(segEnd, 1);
+      }
+
+      if (usedLatestWarning && modoTasas === "superfinanciera") {
+        showAlert(`Nota: Algunos meses posteriores a ${latestRateKey} aún no están en la tabla oficial; se aplicó la última tasa disponible (${latestRateKey}).`, "info");
+      }
+
+      renderReport({
+        capitalInicial,
+        decimals,
+        baseDias,
+        modoTasas,
+        startDate,
+        fechaHasta,
+        rows,
+        totalInteresPlazo,
+        totalInteresMora,
+        totalAbonos,
+        totalAbonoInteres,
+        totalAbonoCapital,
+        saldoInteresFinal: interesAcumulado,
+        saldoCapitalFinal: saldoCapital
+      });
+    }
+
+    /* ========================================================================
+       RENDERIZADO DEL INFORME
+       ======================================================================== */
+    function renderReport(data) {
+      const dec = data.decimals;
+      const firmaNombre = document.getElementById("firma-nombre").value.trim() || "No especificado";
+      const firmaNit = document.getElementById("firma-nit").value.trim() || "—";
+      const clienteNombre = document.getElementById("cliente-nombre").value.trim() || "No especificado";
+      const clienteNit = document.getElementById("cliente-nit").value.trim() || "—";
+      const radicado = document.getElementById("proceso-radicado").value.trim() || "—";
+
+      const granTotal = data.saldoCapitalFinal + data.saldoInteresFinal;
+      const totalInteresCausado = data.totalInteresPlazo + data.totalInteresMora;
+
+      document.getElementById("ex-print-date").textContent =
+        "Generado: " + new Date().toLocaleDateString("es-CO");
+
+      // Encabezado formal
+      document.getElementById("ex-report-meta").innerHTML = `
+        <div><strong>Firma Liquidadora</strong>${firmaNombre} (NIT: ${firmaNit})</div>
+        <div><strong>Cliente / Proceso</strong>${clienteNombre} (ID: ${clienteNit})</div>
+        <div><strong>Radicado / Ref.</strong>${radicado}</div>
+        <div><strong>Periodo Liquidado</strong>${formatDate(data.startDate)} al ${formatDate(data.fechaHasta)} (${data.baseDias === "real" ? "Calendario real" : "Comercial 30 días"})</div>
+      `;
+
+      // Tarjetas KPI
+      document.getElementById("ex-kpis").innerHTML = `
+        <div class="ex-kpi">
+          <div class="ex-kpi-label">Capital Inicial</div>
+          <div class="ex-kpi-value">${formatMoney(data.capitalInicial, dec)}</div>
+        </div>
+        <div class="ex-kpi">
+          <div class="ex-kpi-label">Total Interés Plazo</div>
+          <div class="ex-kpi-value">${formatMoney(data.totalInteresPlazo, dec)}</div>
+        </div>
+        <div class="ex-kpi">
+          <div class="ex-kpi-label">Total Interés Mora</div>
+          <div class="ex-kpi-value">${formatMoney(data.totalInteresMora, dec)}</div>
+        </div>
+        <div class="ex-kpi">
+          <div class="ex-kpi-label">Total Abonos</div>
+          <div class="ex-kpi-value">${formatMoney(data.totalAbonos, dec)}</div>
+        </div>
+        <div class="ex-kpi highlight">
+          <div class="ex-kpi-label">Total Adeudado</div>
+          <div class="ex-kpi-value">${formatMoney(granTotal, dec)}</div>
+        </div>
+      `;
+
+      // Filas de tabla
+      const tbody = document.getElementById("ex-table-body");
+      tbody.innerHTML = data.rows.map((r) => {
+        if (r.kind === "abono") {
+          return `
+            <tr class="ex-row-abono">
+              <td>${formatDate(r.fecha)}</td>
+              <td>ABONO</td>
+              <td class="center">—</td>
+              <td colspan="2">Pago recibido: ${formatMoney(r.pago, dec)}</td>
+              <td class="num">
+                A Interés: ${formatMoney(r.aInteres, dec)}
+                <span class="ex-abono-detail">A Capital: ${formatMoney(r.aCapital, dec)}</span>
+              </td>
+              <td class="num">${formatMoney(r.nuevoSaldoInteres, dec)}</td>
+              <td class="num">${formatMoney(r.nuevoSaldoCapital, dec)}</td>
+            </tr>
+          `;
+        }
+
+        const tagClass = r.type === "Mora" ? "ex-tag-mora" : "ex-tag-plazo";
+        return `
+          <tr>
+            <td>${formatDate(r.desde)}</td>
+            <td>${formatDate(r.hasta)}</td>
+            <td class="center">${r.dias}</td>
+            <td><span class="ex-tag ${tagClass}">${r.type}</span></td>
+            <td class="num">${formatPercent(r.tasaMes)}</td>
+            <td class="num">${formatMoney(r.interesPeriodo, dec)}</td>
+            <td class="num">${formatMoney(r.interesAcumulado, dec)}</td>
+            <td class="num">${formatMoney(r.saldoCapital, dec)}</td>
+          </tr>
+        `;
+      }).join("");
+
+      // Cuadro de totalización final
+      document.getElementById("ex-summary-box").innerHTML = `
+        <div class="ex-summary-title">Resumen y Totalización Final</div>
+        <div class="ex-summary-row"><span>Capital Inicial</span><strong>${formatMoney(data.capitalInicial, dec)}</strong></div>
+        <div class="ex-summary-row"><span>Total Intereses de Plazo</span><span>${formatMoney(data.totalInteresPlazo, dec)}</span></div>
+        <div class="ex-summary-row"><span>Total Intereses de Mora</span><span>${formatMoney(data.totalInteresMora, dec)}</span></div>
+        <div class="ex-summary-row"><span>Total Intereses Causados</span><strong>${formatMoney(totalInteresCausado, dec)}</strong></div>
+        <div class="ex-summary-row"><span>Total Abonos Realizados</span><strong>-${formatMoney(data.totalAbonos, dec)}</strong></div>
+        <div class="ex-summary-row sub"><span>↳ Aplicado a Intereses</span><span>${formatMoney(data.totalAbonoInteres, dec)}</span></div>
+        <div class="ex-summary-row sub"><span>↳ Aplicado a Capital</span><span>${formatMoney(data.totalAbonoCapital, dec)}</span></div>
+        <div class="ex-summary-row"><span>Saldo Intereses por Pagar</span><span>${formatMoney(data.saldoInteresFinal, dec)}</span></div>
+        <div class="ex-summary-row"><span>Saldo Capital por Pagar</span><span>${formatMoney(data.saldoCapitalFinal, dec)}</span></div>
+        <div class="ex-summary-row total"><span>GRAN TOTAL A PAGAR</span><span>${formatMoney(granTotal, dec)}</span></div>
+      `;
+
+      elResults.classList.add("show");
+      elResults.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    /* ========================================================================
+       EVENTOS DE INTERFAZ
+       ======================================================================== */
+    elCapital.addEventListener("input", () => {
+      const val = parseFloat(elCapital.value);
+      elCapitalPreview.textContent = isNaN(val) ? "$0" : formatMoney(val, 0);
+    });
+
+    elModoTasas.addEventListener("change", () => {
+      elManualBox.classList.toggle("show", elModoTasas.value === "manual");
+    });
+
+    // Sugerencia automática: al cambiar fecha de plazo, sugerir mora 1 año después
+    elFechaPlazo.addEventListener("change", () => {
+      const d = parseDateStr(elFechaPlazo.value);
+      if (d) {
+        const nextYear = { y: d.y + 1, m: d.m, d: d.d };
+        elFechaMora.value = toInputDate(nextYear);
+      }
+    });
+
+    document.getElementById("btn-add-abono").addEventListener("click", () => addAbonoRow());
+    document.getElementById("btn-liquidar").addEventListener("click", liquidar);
+    document.getElementById("btn-refresh-rates").addEventListener("click", loadRates);
+    document.getElementById("btn-imprimir").addEventListener("click", () => {
+      if (!elResults.classList.contains("show")) {
+        showAlert("Primero genera una liquidación antes de imprimir o guardar en PDF.", "info");
+        return;
+      }
+      window.print();
+    });
+
+    document.getElementById("btn-nueva").addEventListener("click", () => {
+      document.getElementById("cliente-nombre").value = "";
+      document.getElementById("cliente-nit").value = "";
+      document.getElementById("proceso-radicado").value = "";
+      elCapital.value = "";
+      elCapitalPreview.textContent = "$0";
+      elAbonosContainer.querySelectorAll(".ex-abono-row").forEach((r) => r.remove());
+      elAbonosEmpty.style.display = "block";
+      elResults.classList.remove("show");
+      showAlert("");
+    });
+
+    // Inicialización automática
+    loadRates();
+  })();
+</script>
+</body>
+</html>

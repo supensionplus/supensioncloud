@@ -6,8 +6,9 @@
   <title>Extractor de historia laboral</title>
   <style>
     :root { color-scheme: light; --ink:#142d3b; --muted:#607381; --line:#dce5e9; --teal:#087e80; --pale:#f2f8f8; --white:#fff; }
+    html[data-theme="dark"] { color-scheme:dark; --ink:#e6edf4; --muted:#a8b8c7; --line:#35485b; --teal:#20aaa5; --pale:#172b35; --white:#172638; }
     * { box-sizing:border-box; }
-    body { margin:0; background:#f3f6f7; color:var(--ink); font:16px/1.5 "Segoe UI",Arial,sans-serif; }
+    body { margin:0; background:#f3f6f7; color:var(--ink); font:17px/1.55 "Segoe UI",Arial,sans-serif; }
     main { width:min(960px,calc(100% - 32px)); margin:42px auto; }
     .card { background:var(--white); border:1px solid var(--line); border-radius:18px; padding:clamp(22px,5vw,42px); box-shadow:0 14px 40px #1833440d; }
     .eyebrow { color:var(--teal); text-transform:uppercase; letter-spacing:.1em; font-weight:700; font-size:12px; }
@@ -16,7 +17,7 @@
     .drop { display:block; border:2px dashed #9eb9bf; border-radius:14px; background:var(--pale); text-align:center; padding:26px 18px; cursor:pointer; }
     .drop:hover,.drop:focus-within { border-color:var(--teal); background:#edf8f7; }
     .drop strong { display:block; font-size:18px; margin-bottom:4px; }
-    .drop span { color:var(--muted); font-size:14px; }
+    .drop span { color:var(--muted); font-size:15px; }
     input[type=file] { display:block; width:min(100%,420px); margin:15px auto 0; color:var(--muted); }
     .privacy { margin:13px 0 0; font-size:13px; color:var(--muted); }
     .status { margin-top:20px; padding:13px 15px; border-radius:10px; background:#f5f7f8; color:var(--muted); display:none; }
@@ -30,12 +31,15 @@
     .files { display:grid; gap:10px; }
     .file { display:flex; gap:14px; align-items:center; justify-content:space-between; border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
     .file-title { font-weight:700; }
-    .file-count { display:block; color:var(--muted); font-size:13px; }
+    .file-count { display:block; color:var(--muted); font-size:14px; }
     button { border:0; border-radius:9px; background:var(--teal); color:#fff; padding:10px 17px; font:inherit; font-weight:700; cursor:pointer; white-space:nowrap; }
     button:hover { background:#06696b; }
     .combine-row { display:flex; justify-content:flex-end; margin-top:17px; }
     .combine-button { padding:12px 22px; }
-    .small { font-size:12px; color:var(--muted); margin-top:17px; }
+    .small { font-size:13px; color:var(--muted); margin-top:17px; }
+    .new-history-row { display:flex; justify-content:flex-end; margin-top:18px; }
+    .new-history-button { color:var(--teal); border:1px solid var(--teal); background:transparent; }
+    .new-history-button:hover { color:#fff; }
     .modal-backdrop { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:20px; background:#102431a8; z-index:5; }
     .modal-backdrop.show { display:flex; }
     .modal { width:min(900px,100%); max-height:min(88vh,900px); background:#fff; border-radius:16px; display:flex; flex-direction:column; box-shadow:0 24px 80px #0004; overflow:hidden; }
@@ -44,7 +48,7 @@
     .close { width:38px; height:38px; padding:0; font-size:24px; line-height:1; background:#edf2f4; color:var(--ink); }
     .close:hover { background:#dfe8eb; }
     .modal-content { overflow:auto; padding:18px; }
-    pre { margin:0; white-space:pre; width:max-content; min-width:100%; font:13px/1.55 Consolas,"Courier New",monospace; color:#243c49; }
+    pre { margin:0; white-space:pre; width:max-content; min-width:100%; font:14px/1.6 Consolas,"Courier New",monospace; color:#243c49; }
     .download-status { margin:0; padding:0 18px; color:var(--muted); font-size:13px; }
     .download-status:empty { display:none; }
     .download-status.error { color:#8e2d28; }
@@ -56,6 +60,15 @@
     html.embedded body { background:transparent; }
     html.embedded main { width:100%; margin:0; }
     html.embedded .card { border:0; border-radius:0; padding:clamp(16px,3vw,30px); box-shadow:none; }
+    html[data-theme="dark"] body { background:#101a28; }
+    html[data-theme="dark"] .drop,html[data-theme="dark"] .status,html[data-theme="dark"] .file,html[data-theme="dark"] .modal { background:var(--white); color:var(--ink); }
+    html[data-theme="dark"] .drop:hover,html[data-theme="dark"] .drop:focus-within { background:#1b3540; }
+    html[data-theme="dark"] .file,html[data-theme="dark"] .modal-head,html[data-theme="dark"] .modal-actions { border-color:var(--line); }
+    html[data-theme="dark"] .modal-content { background:#111e2d; }
+    html[data-theme="dark"] pre { color:#e0e8ef; }
+    html[data-theme="dark"] .filename-label input { color:var(--ink); border-color:var(--line); background:#101a28; }
+    html[data-theme="dark"] .status.error { color:#ffc3bc; background:#492d32; }
+    html[data-theme="dark"] .status.success { color:#b9f0d7; background:#183a35; }
   </style>
 </head>
 <body>
@@ -77,6 +90,7 @@
         <div id="files" class="files"></div>
         <div class="combine-row"><button id="combineButton" class="combine-button" type="button">Combinar</button></div>
         <p class="small">Las semanas calculadas en 2b.txt y 3b.txt son días ÷ 7, redondeadas a dos decimales. Puedes cambiar el nombre sugerido al guardar. El selector de ubicación depende de las funciones disponibles en tu navegador.</p>
+        <div class="new-history-row"><button id="newHistoryButton" class="new-history-button" type="button">Nueva historia laboral</button></div>
       </section>
     </section>
   </main>
@@ -230,15 +244,24 @@
         if(section!=='public') continue;
         const cycle=r.items.find(i=>/^\d{6}$/.test(i.s));
         if(!cycle) continue;
-        const id=cell(r,0,100),salario=cell(r,285,370),dias=cell(r,440,465);
-        if(!/^\d{7,}$/.test(id)||!salario||!/^\d+$/.test(dias)) continue;
+        // En este diseño el identificador y el empleador están en columnas
+        // contiguas. Leer toda la primera celda los pegaba y hacía descartar
+        // todas las filas. Se identifica el NIT como elemento independiente
+        // y se toma el nombre entre ese NIT y el ciclo de seis dígitos.
+        const idItem=r.items.find(i=>i.x<cycle.x&&/^\d{7,}$/.test(i.s));
+        const id=idItem?.s;
+        const employer=r.items
+          .filter(i=>i.x>(idItem?.x??-1)&&i.x<cycle.x&&!/^(SI|NO)$/i.test(i.s))
+          .map(i=>i.s).join(' ').replace(/\s+/g,' ').trim();
+        const salario=cell(r,285,370),dias=cell(r,440,465);
+        if(!id||!salario||!/^\d+$/.test(dias)) continue;
         const year=Number(cycle.s.slice(0,4)),month=Number(cycle.s.slice(4,6));
         if(year<1900||year>2100||month<1||month>12) continue;
         const lastDay=new Date(Date.UTC(year,month,0)).getUTCDate();
         const desde=`01/${String(month).padStart(2,'0')}/${year}`;
         const hasta=`${String(lastDay).padStart(2,'0')}/${String(month).padStart(2,'0')}/${year}`;
         const sem=weeks(dias);
-        out.push([employerNames.get(id)||`Empleador ${id}`,desde,hasta,salario,sem,'0,00','0,00',sem]);
+        out.push([employer||employerNames.get(id)||`Empleador ${id}`,desde,hasta,salario,sem,'0,00','0,00',sem]);
       }
       return out;
     }
@@ -278,6 +301,7 @@
             await writable.close();
             downloadStatus.textContent=`${chosenName} guardado en la ubicación seleccionada.`; downloadStatus.className='download-status success';
             setStatus(`${chosenName} guardado en la ubicación seleccionada.`,'success');
+            closePreview();
             return;
           } catch(error) {
             if(error.name==='AbortError') { downloadStatus.textContent='Guardado cancelado.'; return; }
@@ -289,6 +313,7 @@
         setTimeout(()=>URL.revokeObjectURL(url),1200);
         downloadStatus.textContent=`Se descargó ${chosenName}. La carpeta depende de las descargas configuradas en el navegador.`; downloadStatus.className='download-status success';
         setStatus(`Se descargó ${chosenName}. La carpeta depende de la configuración de descargas del navegador.`,'success');
+        closePreview();
       } catch(error) {
         if(error.name==='AbortError') return;
         downloadStatus.textContent=`No se pudo guardar ${file.name}: ${error.message||'error de escritura'}.`; downloadStatus.className='download-status error';
@@ -298,10 +323,14 @@
       }
     }
     window.addEventListener('message',event=>{
+      if(event.source===window.parent&&event.data?.type==='xtractor-hl-theme'){
+        document.documentElement.dataset.theme=event.data.theme==='dark'?'dark':'light';
+      }
       if(event.source!==window.parent||event.data?.type!=='xtractor-hl-download-result') return;
       downloadStatus.textContent=String(event.data.message||'');
       downloadStatus.className=`download-status ${event.data.ok?'success':'error'}`;
       downloadOpen.disabled=false;
+      if(event.data.ok) closePreview();
     });
     function showFiles(files) {
       filesBox.replaceChildren();
@@ -340,7 +369,7 @@
         for(let n=1;n<=pdf.numPages;n++) pages.push(groupRows((await(await pdf.getPage(n)).getTextContent()).items));
         const documentText=normalizedText(pages.flatMap(page=>page.flatMap(row=>row.items.map(item=>item.s))).join(' '));
         if(!documentText.includes('REPORTE DE SEMANAS COTIZADAS EN PENSIONES')||!documentText.includes('IDENTIFICACION APORTANTE')) {
-          throw new Error('El PDF se abrió, pero no parece una historia laboral unificada de Colpensiones. Puedes usar cualquier nombre para el archivo; el contenido debe corresponder a ese formato.');
+          throw new Error('Este archivo no corresponde a una historia laboral de Colpensiones. Verifica el fondo que emitió el PDF y selecciona la historia laboral de Colpensiones.');
         }
         const client=getClient(pages[0]||[]), employerRows=getEmployerSummary(pages), publicSummaryRecords=getPublicSummary(pages);
         const employerNames=new Map(publicSummaryRecords.map(record=>[record.id,record.values[0]]));
@@ -383,6 +412,12 @@
       generatedFiles.push(file); showFiles(generatedFiles);
       setStatus('Listo: los archivos se combinaron en 1.txt. Usa «Ver» para revisarlo y «Descargar» para elegir dónde guardarlo.','success');
       openPreview(file);
+    });
+    document.querySelector('#newHistoryButton').addEventListener('click',()=>{
+      closePreview(); input.value=''; generatedFiles=[]; filesBox.replaceChildren(); fileInfo.textContent=''; results.classList.remove('show');
+      setStatus('Listo para cargar una nueva historia laboral.','success');
+      window.scrollTo({top:0,behavior:'smooth'});
+      if(window.parent!==window) window.parent.postMessage({type:'xtractor-hl-scroll-top'},'*');
     });
     input.addEventListener('change',event=>{const file=event.target.files?.[0];input.value='';if(file)extract(file);});
     document.querySelector('#closeTop').addEventListener('click',closePreview);

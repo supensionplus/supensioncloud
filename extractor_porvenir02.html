@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Extractor de historia laboral · Porvenir</title>
+  <style>
+    :root { color-scheme:light; --ink:#142d3b; --muted:#607381; --line:#dce5e9; --teal:#087e80; --pale:#f2f8f8; --white:#fff; }
+    html[data-theme="dark"] { color-scheme:dark; --ink:#e6edf4; --muted:#a8b8c7; --line:#35485b; --teal:#20aaa5; --pale:#172b35; --white:#172638; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:#f3f6f7; color:var(--ink); font:17px/1.55 "Segoe UI",Arial,sans-serif; }
+    main { width:min(960px,calc(100% - 32px)); margin:36px auto; }
+    .card { background:var(--white); border:1px solid var(--line); border-radius:18px; padding:clamp(20px,4vw,38px); box-shadow:0 14px 40px #1833440d; }
+    .eyebrow { color:var(--teal); text-transform:uppercase; letter-spacing:.1em; font-weight:700; font-size:13px; }
+    h1 { margin:8px 0 10px; font-size:clamp(27px,5vw,38px); line-height:1.15; }
+    .intro { color:var(--muted); max-width:760px; margin:0 0 23px; }
+    .drop { display:block; border:2px dashed #9eb9bf; border-radius:14px; background:var(--pale); text-align:center; padding:25px 18px; cursor:pointer; }
+    .drop:hover,.drop:focus-within { border-color:var(--teal); background:#edf8f7; }
+    .drop strong { display:block; font-size:19px; margin-bottom:4px; }
+    .drop span { color:var(--muted); font-size:15px; }
+    input[type=file] { display:block; width:min(100%,430px); margin:15px auto 0; color:var(--muted); font:inherit; font-size:14px; }
+    .privacy,.note { color:var(--muted); font-size:13px; }
+    .privacy { margin:12px 0 0; }
+    .status { margin-top:18px; padding:13px 15px; border-radius:10px; background:#f5f7f8; color:var(--muted); display:none; }
+    .status.show { display:block; }
+    .status.error { color:#8e2d28; background:#fff0ee; }
+    .status.success { color:#155e49; background:#eaf7f0; }
+    .results { display:none; margin-top:25px; }
+    .results.show { display:block; }
+    .results h2 { font-size:21px; margin:0 0 5px; }
+    #fileInfo { color:var(--muted); margin:0 0 15px; }
+    .file { display:flex; align-items:center; justify-content:space-between; gap:14px; border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+    .file-title { font-weight:700; }
+    .file-count { display:block; color:var(--muted); font-size:14px; }
+    .file-list { display:grid; gap:10px; }
+    .week-comparison { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:15px; }
+    .week-stat { border:1px solid var(--line); border-radius:11px; padding:13px 15px; background:var(--white); }
+    .week-stat span { display:block; color:var(--muted); font-size:13px; }
+    .week-stat strong { display:block; margin-top:3px; font-size:21px; }
+    button { border:0; border-radius:9px; background:var(--teal); color:#fff; padding:10px 18px; font:inherit; font-weight:700; cursor:pointer; white-space:nowrap; }
+    button:hover { background:#06696b; }
+    button:disabled { opacity:.6; cursor:wait; }
+    .note { margin:14px 0; }
+    .overlap-box { display:none; margin-top:14px; border:1px solid #e8d5a2; border-radius:11px; padding:14px 16px; color:#554217; background:#fff9e9; }
+    .overlap-box.show { display:block; }
+    .overlap-box strong { display:block; margin-bottom:4px; }
+    .overlap-box ul { margin:7px 0 0; padding-left:22px; }
+    .footer-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:18px; }
+    .secondary { color:var(--teal); border:1px solid var(--teal); background:transparent; }
+    .secondary:hover { color:#fff; }
+    .modal-backdrop { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:18px; background:#102431a8; z-index:5; }
+    .modal-backdrop.show { display:flex; }
+    .modal { width:min(900px,100%); max-height:min(88vh,900px); background:var(--white); border-radius:16px; display:flex; flex-direction:column; box-shadow:0 24px 80px #0004; overflow:hidden; }
+    .modal-head { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:14px 18px; border-bottom:1px solid var(--line); }
+    .modal-head h2 { margin:0; font-size:19px; overflow-wrap:anywhere; }
+    .close { width:40px; height:40px; padding:0; font-size:25px; line-height:1; background:#edf2f4; color:var(--ink); }
+    .modal-content { overflow:auto; padding:18px; }
+    pre { margin:0; white-space:pre; width:max-content; min-width:100%; font:14px/1.65 Consolas,"Courier New",monospace; color:#243c49; }
+    .download-status { margin:0; padding:0 18px; color:var(--muted); font-size:14px; }
+    .download-status:empty { display:none; }
+    .download-status.error { color:#8e2d28; }
+    .download-status.success { color:#155e49; }
+    .modal-actions { border-top:1px solid var(--line); padding:13px 18px; display:flex; justify-content:flex-end; gap:10px; }
+    .filename-label { display:flex; align-items:center; gap:9px; margin-right:auto; color:var(--muted); font-size:13px; }
+    .filename-label input { width:min(300px,45vw); border:1px solid var(--line); border-radius:8px; padding:9px 10px; color:var(--ink); background:var(--white); font:14px "Segoe UI",Arial,sans-serif; }
+    html.embedded body { background:transparent; }
+    html.embedded main { width:100%; margin:0; }
+    html.embedded .card { border:0; border-radius:0; padding:clamp(16px,3vw,30px); box-shadow:none; }
+    html[data-theme="dark"] body { background:#101a28; }
+    html[data-theme="dark"] .drop,html[data-theme="dark"] .file,html[data-theme="dark"] .modal { background:var(--white); color:var(--ink); }
+    html[data-theme="dark"] .drop:hover,html[data-theme="dark"] .drop:focus-within { background:#1b3540; }
+    html[data-theme="dark"] .modal-head,html[data-theme="dark"] .modal-actions { border-color:var(--line); }
+    html[data-theme="dark"] .modal-content { background:#111e2d; }
+    html[data-theme="dark"] pre { color:#e0e8ef; }
+    html[data-theme="dark"] .filename-label input { border-color:var(--line); }
+    html[data-theme="dark"] .status.error { color:#ffc3bc; background:#492d32; }
+    html[data-theme="dark"] .status.success { color:#b9f0d7; background:#183a35; }
+    html[data-theme="dark"] .overlap-box { color:#f2dfa5; border-color:#756137; background:#332c1e; }
+    @media(max-width:560px) { main { margin:16px auto; } .file { align-items:flex-start; flex-direction:column; } .file button { width:100%; } .modal-actions { align-items:stretch; flex-wrap:wrap; } .filename-label { width:100%; align-items:flex-start; flex-direction:column; } .filename-label input { width:100%; } .modal-actions button { flex:1; } }
+    @media(max-width:560px) { .week-comparison { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="card" aria-labelledby="title">
+      <div class="eyebrow">Xtractor HL · Porvenir</div>
+      <h1 id="title">Extraer historia laboral</h1>
+      <p class="intro">Carga la historia laboral consolidada de Porvenir. El extractor reconoce sus formatos de historia laboral y genera <b>0.txt</b> con los datos y el resumen, y <b>1.txt</b> con los periodos cotizados.</p>
+      <label class="drop" for="pdfFile"><strong>Selecciona o arrastra aquí un PDF</strong><span>El procesamiento comienza al elegir el archivo.</span><input id="pdfFile" type="file" accept="application/pdf,.pdf"></label>
+      <p class="privacy">El PDF se procesa en este navegador. Se requiere Internet para cargar el lector PDF; el documento no se envía a un servidor.</p>
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+      <section id="results" class="results" aria-labelledby="resultsTitle">
+        <h2 id="resultsTitle">Archivos generados</h2>
+        <p id="fileInfo"></p>
+        <div class="file-list">
+          <div class="file"><div><span class="file-title">0.txt</span><span id="clientFieldCount" class="file-count">Datos del afiliado y resumen del encabezado</span></div><button id="viewClientFile" type="button">Ver</button></div>
+          <div class="file"><div><span class="file-title">1.txt</span><span id="recordCount" class="file-count"></span></div><button id="viewPeriodFile" type="button">Ver</button></div>
+        </div>
+        <div class="week-comparison" aria-label="Comparación de semanas">
+          <div class="week-stat"><span>Total de semanas reportadas en el encabezado</span><strong id="reportedWeeks">—</strong></div>
+          <div class="week-stat"><span>Semanas capturadas</span><strong id="capturedWeeks">—</strong></div>
+          <div class="week-stat"><span>Diferencia (reportadas − capturadas)</span><strong id="weekDifference">—</strong></div>
+        </div>
+        <p class="note">La comparación usa el total consolidado del encabezado y lo contrasta con los periodos oficiales de Porvenir y los registros de entidades públicas. En estos últimos se asigna salario 1, como se indicó. Se toma la tabla del sistema de bonos pensionales y se omite la columna auxiliar reconocida por el afiliado para no duplicar periodos.</p>
+        <div id="overlapBox" class="overlap-box" role="status" aria-live="polite"></div>
+        <p class="note">Los periodos agrupados en el PDF se conservan en una línea por registro. Las semanas se calculan como días cotizados ÷ 7, con dos decimales; el TXT lleva campos separados por espacios y no incluye encabezados. En el nuevo formato, 0.txt toma los datos y el resumen de la primera página, y 1.txt comienza con los periodos mensuales desde la segunda página.</p>
+        <div class="footer-actions"><button id="newHistory" class="secondary" type="button">Nueva historia laboral</button></div>
+      </section>
+    </section>
+  </main>
+  <div id="modalBackdrop" class="modal-backdrop" role="presentation"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-head"><h2 id="modalTitle">Vista de 1.txt</h2><button id="closeTop" class="close" type="button" aria-label="Cerrar">×</button></div>
+    <div class="modal-content"><pre id="modalText"></pre></div>
+    <p id="downloadStatus" class="download-status" role="status" aria-live="polite"></p>
+    <div class="modal-actions"><label class="filename-label" for="downloadFileName">Guardar como<input id="downloadFileName" type="text" value="1.txt" autocomplete="off"></label><button id="downloadButton" type="button">Descargar</button></div>
+  </section></div>
+  <script type="module">
+    const embedded=new URLSearchParams(location.search).has('embed');
+    if(embedded){
+      document.documentElement.classList.add('embedded');
+      const reportHeight=()=>window.parent.postMessage({type:'xtractor-hl-height',height:document.documentElement.scrollHeight},'*');
+      new ResizeObserver(reportHeight).observe(document.documentElement); window.addEventListener('load',reportHeight);
+    }
+    const PDFJS_BASE=new URL('./vendor/pdfjs-5.6.205/',location.href);
+    const PDFJS_CDN='https://cdn.jsdelivr.net/npm/pdfjs-dist@5.6.205/build';
+    const $=selector=>document.querySelector(selector);
+    const input=$('#pdfFile'),statusBox=$('#status'),results=$('#results'),fileInfo=$('#fileInfo'),recordCount=$('#recordCount');
+    const reportedWeeksBox=$('#reportedWeeks'),capturedWeeksBox=$('#capturedWeeks'),weekDifferenceBox=$('#weekDifference');
+    const overlapBox=$('#overlapBox'),backdrop=$('#modalBackdrop'),modalText=$('#modalText'),downloadStatus=$('#downloadStatus'),downloadButton=$('#downloadButton');
+    let outputs={client:null,periods:null},activeFile=null;
+    function setStatus(message,kind=''){statusBox.textContent=message;statusBox.className=`status show ${kind}`;}
+    function normalize(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();}
+    function groupRows(items){
+      const rows=[];
+      for(const item of items.filter(entry=>entry.str.trim())){
+        const y=item.transform[5];let row=rows.find(candidate=>Math.abs(candidate.y-y)<1.2);
+        if(!row){row={y,items:[]};rows.push(row);}row.items.push({x:item.transform[4],s:item.str.trim()});
+      }
+      for(const row of rows)row.items.sort((a,b)=>a.x-b.x);
+      return rows;
+    }
+    function rowText(row){return row.items.map(item=>item.s).join(' ').replace(/\s+/g,' ').trim();}
+    function monthItem(row){return row.items.find(item=>/^(19|20)\d{2}[/-](0[1-9]|1[0-2])$/.test(item.s));}
+    function numericSalary(row,anchor){
+      const text=row.items.filter(item=>item.x>=anchor.x+15&&item.x<anchor.x+125).map(item=>item.s).join(' ');
+      const cleaned=text.replace(/[^\d,.-]/g,'');
+      return /\d/.test(cleaned)?cleaned:'0';
+    }
+    function salaryNumber(value){
+      const digits=String(value).replace(/[^\d]/g,'');
+      return digits?Number(digits):0;
+    }
+    function money(value){return new Intl.NumberFormat('es-CO',{maximumFractionDigits:0}).format(value).replace(/\u00a0/g,'');}
+    function fmtWeeks(value){return Number(value||0).toFixed(2).replace('.',',');}
+    function monthDays(year,month){return new Date(year,month,0).getDate();}
+    function weeksFor(days,year,month){
+      const monthLength=monthDays(year,month);
+      if((month===2&&(days===28||days===29))||(month!==2&&(days===30||days===31)))return 4.29;
+      if(days>=monthLength)return 4.29;
+      return Math.round((days/7+Number.EPSILON)*100)/100;
+    }
+    function extractEmployer(row){
+      const text=rowText(row);
+      if(!/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/.test(text))return null;
+      const ids=[...text.matchAll(/\b\d{7,12}\b/g)];
+      if(!ids.length)return null;
+      const last=ids[ids.length-1],name=text.slice(0,last.index).trim().replace(/[|·-]+$/,'').trim();
+      if(!name)return null;
+      return {name,id:last[0],key:normalize(last[0]||name)};
+    }
+    function getIdentity(pages){
+      const first=[...(pages[0]||[])].sort((a,b)=>b.y-a.y);let name='',identification='',birth='',issued='';
+      for(let i=0;i<first.length;i++){
+        const text=rowText(first[i]);
+        if(!name&&/NOMBRE AFILIADO/i.test(text))name=rowText(first[i+1]||{});
+        if(!identification){const found=text.match(/CC\s*[\d,.]+/i);if(found)identification=found[0].replace(/\s+/g,' ').trim();}
+        if(!birth){const found=text.match(/\b\d{2}\/\d{2}\/\d{4}\b/);if(found&&!/FECHA DE GENERACION/i.test(normalize(text)))birth=found[0];}
+        if(!issued){const found=text.match(/Fecha\s*de\s*generaci[oó]n\s*:\s*(\d{2}\/\d{2}\/\d{4})/i);if(found)issued=found[1];}
+      }
+      name=name.replace(/^NOMBRE AFILIADO\s*/i,'').replace(/(?<=[a-záéíóúñ])(?=[A-ZÁÉÍÓÚÑ])/g,' ').trim();
+      return {name,identification,birth,issued};
+    }
+    function isPorvenirFormat2(pages,allText){
+      const first=normalize((pages[0]||[]).map(rowText).join(' '));
+      return first.includes('HOLA')&&first.includes('NUMERO DE DOCUMENTO')&&first.includes('RESUMEN DE TU HISTORIA LABORAL')&&first.includes('TOTAL SEMANAS COTIZADAS')&&first.includes('SALDO TOTAL ACUMULADO');
+    }
+    function getIdentityFormat2(pages){
+      const rows=[...(pages[0]||[])].sort((a,b)=>b.y-a.y),texts=rows.map(rowText);let name='',identification='',birth='',issued='';
+      const hello= texts.find(text=>normalize(text).includes('HOLA'));
+      if(hello)name=hello.replace(/^.*?Hola[, ]*/i,'').trim();
+      const documentIndex=texts.findIndex(text=>normalize(text).includes('NUMERO DE DOCUMENTO'));
+      const documentContext=texts.slice(Math.max(0,documentIndex),Math.max(0,documentIndex)+4).join(' ');
+      const documentMatch=documentContext.match(/\b\d{1,3}(?:\.\d{3}){2,3}\b|\b\d{7,10}\b/);
+      if(documentMatch)identification=documentMatch[0];
+      const allFirst=texts.join(' '),normalizedFirst=normalize(allFirst);
+      const birthMatch=normalizedFirst.match(/FECHA DE NACIMIENTO\s*:?\s*(\d{2}\/\d{2}\/\d{4})/);
+      const issuedMatch=allFirst.match(/FECHA\s*DE\s*GENERACION\s*:?\s*(\d{2}\/\d{2}\/\d{4})/i);
+      if(birthMatch)birth=birthMatch[1];if(issuedMatch)issued=issuedMatch[1];
+      return {name,identification,birth,issued};
+    }
+    function decimalNumber(value){const parsed=Number(String(value||'').replace(',','.'));return Number.isFinite(parsed)?parsed:null;}
+    function headerStats(pages){
+      const items=(pages[0]||[]).flatMap(row=>row.items);
+      const values=items.filter(item=>/^\d+(?:[.,]\d+)?$/.test(item.s));
+      const total=values.filter(item=>item.x>620).sort((a,b)=>b.x-a.x)[0];
+      const porvenir=values.filter(item=>item.x>460&&item.x<610).sort((a,b)=>b.x-a.x)[0];
+      return {total:total?decimalNumber(total.s):null,porvenir:porvenir?decimalNumber(porvenir.s):null};
+    }
+    function headerStatsFormat2(pages){
+      const rows=(pages[0]||[]).map(rowText),summary=rows.map(normalize).find(text=>text.includes('TOTAL SEMANAS COTIZADAS'))||'';
+      const totalMatch=summary.match(/TOTAL\s+SEMANAS\s+COTIZADAS\s*\|?\s*([\d.,]+)/);
+      const balanceMatch=summary.match(/SALDO\s+TOTAL\s+ACUMULADO\s*\|?\s*\$?\s*([\d.,]+)/);
+      const total=totalMatch?decimalNumber(totalMatch[1]):null,balance=balanceMatch?Number(balanceMatch[1].replace(/\D/g,'')):null;
+      return {total,porvenir:total,balance};
+    }
+    function clientFileText(identity,stats){
+      const fields=[['Nombre del afiliado',identity.name],['Tipo y número de documento',identity.identification],['Fecha de nacimiento',identity.birth],['Fecha de generación',identity.issued],['Semanas cotizadas en Porvenir',stats.porvenir],['Total de semanas cotizadas en todos los fondos',stats.total]];
+      return '\ufeff'+fields.filter(([,value])=>value!==''&&value!==null&&value!==undefined).map(([label,value])=>`${label}: ${typeof value==='number'?fmtWeeks(value):value}`).join('\r\n')+'\r\n';
+    }
+    function clientFileTextFormat2(identity,stats){
+      const fields=[['Nombre completo',identity.name],['Número de documento',identity.identification],['Fecha de nacimiento',identity.birth],['Total semanas cotizadas',stats.total===null?'':fmtWeeks(stats.total)],['Saldo total acumulado',stats.balance===null?'':money(stats.balance)]];
+      return '\ufeff'+fields.filter(([,value])=>value!==''&&value!==null&&value!==undefined).map(([label,value])=>`${label}: ${value}`).join('\r\n')+'\r\n';
+    }
+    function parseRows(pages){
+      const records=[];
+      for(const page of pages){
+        for(const row of [...page].sort((a,b)=>b.y-a.y)){
+          const starts=row.items.filter(item=>item.x>=350&&item.x<445&&/^\d{2}\/\d{4}$/.test(item.s));
+          const ends=row.items.filter(item=>item.x>=440&&item.x<495&&/^\d{2}\/\d{4}$/.test(item.s));
+          const salaryItems=row.items.filter(item=>item.x>=490&&item.x<565&&/[\d,]/.test(item.s));
+          const daysItem=row.items.find(item=>item.x>=560&&item.x<630&&/^\d{1,4}$/.test(item.s));
+          if(!starts.length||!ends.length||!salaryItems.length||!daysItem)continue;
+          const [startMonth,startYear]=starts[0].s.split('/').map(Number),[endMonth,endYear]=ends[ends.length-1].s.split('/').map(Number),days=Number(daysItem.s);
+          if(startYear<1900||endYear<startYear||days<=0||days>20000)continue;
+          const rawSalary=salaryItems.map(item=>item.s).join('').replace(/[^\d]/g,''),salario=Number(rawSalary||0);
+          if(!salario)continue;
+          const employerText=row.items.filter(item=>item.x>=200&&item.x<350&&/[A-Za-zÁÉÍÓÚÜÑ]/.test(item.s)).map(item=>item.s).join(' ').trim();
+          const periodMonths=[];let year=startYear,month=startMonth;
+          while(year<endYear||(year===endYear&&month<=endMonth)){
+            periodMonths.push(`${year}-${String(month).padStart(2,'0')}`);month++;if(month>12){month=1;year++;}if(periodMonths.length>600)break;
+          }
+          records.push({startMonth,startYear,endMonth,endYear,periodMonths,days,salario,weeks:Math.round(days/7*100)/100,simultaneas:0,total:Math.round(days/7*100)/100,employer:employerText||'Empleador no identificado',order:records.length});
+        }
+      }
+      return records;
+    }
+    function parseMonthlyRowsFormat2(pages){
+      const records=[];
+      for(const page of pages.slice(1)){
+        const rows=[...page].sort((a,b)=>b.y-a.y);
+        for(const row of rows){
+          const monthItem=row.items.find(item=>item.x>=145&&item.x<225&&/^(19|20)\d{2}\/(0[1-9]|1[0-2])$/.test(item.s));
+          if(!monthItem)continue;
+          const [year,month]=monthItem.s.split('/').map(Number);
+          const daysItem=row.items.find(item=>item.x>=220&&item.x<295&&/^\d{1,2}$/.test(item.s));
+          const salaryItems=row.items.filter(item=>item.x>=315&&item.x<430&&/\d/.test(item.s));
+          if(!daysItem||!salaryItems.length)continue;
+          const days=Number(daysItem.s),salario=salaryNumber(salaryItems.map(item=>item.s).join(''));
+          if(year<1900||month<1||month>12||days<=0||days>31||salario<=0)continue;
+          const nearby=rows.filter(candidate=>Math.abs(candidate.y-row.y)<=14).sort((a,b)=>b.y-a.y);
+          const employer=nearby.flatMap(candidate=>candidate.items.filter(item=>item.x>=25&&item.x<155&&/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/.test(item.s)).map(item=>({y:candidate.y,x:item.x,s:item.s}))).sort((a,b)=>b.y-a.y||a.x-b.x).map(item=>item.s).join(' ').replace(/\s+/g,' ').trim();
+          const monthKey=`${year}-${String(month).padStart(2,'0')}`,weeks=weeksFor(days,year,month);
+          records.push({startMonth:month,startYear:year,endMonth:month,endYear:year,periodMonths:[monthKey],days,salario,weeks:Math.round((days/7+Number.EPSILON)*100)/100,simultaneas:0,total:Math.round((days/7+Number.EPSILON)*100)/100,employer:employer||'Empleador no identificado',order:records.length,format2:true});
+        }
+      }
+      return records;
+    }
+    function parsePublicRows(pages){
+      const records=[];
+      for(const page of pages){
+        for(const row of [...page].sort((a,b)=>b.y-a.y)){
+          const starts=row.items.filter(item=>item.x>=340&&item.x<420&&/^\d{2}\/\d{2}\/\d{4}$/.test(item.s));
+          const ends=row.items.filter(item=>item.x>=420&&item.x<490&&/^\d{2}\/\d{2}\/\d{4}$/.test(item.s));
+          const daysItem=row.items.find(item=>item.x>=490&&item.x<575&&/^\d{1,3}(?:,\d{3})?$/.test(item.s));
+          if(!starts.length||!ends.length||!daysItem)continue;
+          const startDate=starts[0].s,endDate=ends[ends.length-1].s,days=Number(daysItem.s.replace(/,/g,''));
+          const [sd,sm,sy]=startDate.split('/').map(Number),[ed,em,ey]=endDate.split('/').map(Number);
+          if(!days||sy<1900||ey<sy)continue;
+          const periodMonths=[];let year=sy,month=sm;
+          while(year<ey||(year===ey&&month<=em)){
+            periodMonths.push(`${year}-${String(month).padStart(2,'0')}`);month++;if(month>12){month=1;year++;}if(periodMonths.length>600)break;
+          }
+          const employer=row.items.filter(item=>item.x>=190&&item.x<350&&/[A-Za-zÁÉÍÓÚÜÑ]/.test(item.s)).map(item=>item.s).join(' ').trim();
+          records.push({publicStart:startDate,publicEnd:endDate,startDay:sd,startMonth:sm,startYear:sy,endDay:ed,endMonth:em,endYear:ey,periodMonths,days,salario:1,weeks:Math.round(days/7*100)/100,simultaneas:0,total:Math.round(days/7*100)/100,employer:employer||'Entidad pública',order:records.length,publicEntity:true});
+        }
+      }
+      return records;
+    }
+    function assignSimultaneous(records){
+      const months=new Map();
+      for(const row of records){
+        let remaining=row.days;
+        for(const monthKey of row.periodMonths){const allocated=Math.min(30,remaining);remaining-=allocated;if(allocated<=0)continue;const item={row,weeks:Math.round(allocated/7*100)/100};const list=months.get(monthKey)||[];list.push(item);months.set(monthKey,list);}
+      }
+      const suggestions=[];
+      for(const [monthKey,list] of months){
+        // En el formato mensual nuevo, toda repetición que supera 4,29 semanas se sugiere para revisión, incluso si el empleador coincide.
+        if(!list.some(item=>item.row.format2)&&new Set(list.map(item=>item.row.employer)).size<2)continue;
+        const excess=Math.max(0,Math.round((list.reduce((sum,item)=>sum+item.weeks,0)-4.29)*100)/100);if(!excess)continue;
+        let remaining=excess;
+        for(const item of [...list].reverse()){
+          if(remaining<=0)break;const deduction=Math.min(item.weeks,remaining);item.row.simultaneas=Math.round((item.row.simultaneas+deduction)*100)/100;remaining=Math.round((remaining-deduction)*100)/100;
+        }
+        suggestions.push({monthKey,weeks:excess,records:list.map(item=>item.row)});
+      }
+      for(const row of records){row.total=Math.max(0,Math.round((row.weeks-row.simultaneas)*100)/100);row.simultaneousMarker=row.simultaneas>0;}
+      return suggestions;
+    }
+    function makeOutput(records){
+      return records.map(row=>{
+        const from=row.publicStart||`01/${String(row.startMonth).padStart(2,'0')}/${row.startYear}`,monthEnd=monthDays(row.endYear,row.endMonth),lastDay=row.startYear===row.endYear&&row.startMonth===row.endMonth?Math.min(row.days,monthEnd):monthEnd,to=row.publicEnd||`${String(lastDay).padStart(2,'0')}/${String(row.endMonth).padStart(2,'0')}/${row.endYear}`;
+        const simultaneous=fmtWeeks(row.simultaneas);
+        return `${from} ${to} ${money(row.salario)} ${fmtWeeks(row.weeks)} 0,00 ${simultaneous} ${fmtWeeks(row.total)}`;
+      }).join('\r\n')+'\r\n';
+    }
+    function showOverlaps(suggestions){
+      overlapBox.replaceChildren();
+      if(!suggestions.length){overlapBox.classList.remove('show');return;}
+      const total=suggestions.reduce((sum,item)=>sum+item.weeks,0);
+      const title=document.createElement('strong');title.textContent=`Semanas simultáneas sugeridas: ${fmtWeeks(total)}`;overlapBox.append(title);
+      const intro=document.createElement('span');intro.textContent='La lista identifica los periodos con excedente mensual, las semanas sugeridas y los empleadores para que puedas revisarlos antes de ajustar.';overlapBox.append(intro);
+      const list=document.createElement('ul');
+      for(const suggestion of suggestions){
+        const li=document.createElement('li');const [year,month]=suggestion.monthKey.split('-');
+        const employers=[...new Set(suggestion.records.map(row=>row.employer))].join(' / ');
+        li.textContent=`${month}/${year}: ${fmtWeeks(suggestion.weeks)} semanas · ${employers}`;list.append(li);
+      }
+      overlapBox.append(list);overlapBox.classList.add('show');
+    }
+    function openPreview(file){if(!file)return;activeFile=file;$('#modalTitle').textContent=`Vista de ${file.name}`;modalText.textContent=file.text;downloadStatus.textContent='';downloadStatus.className='download-status';$('#downloadFileName').value=file.name;backdrop.classList.add('show');document.body.style.overflow='hidden';$('#closeTop').focus();}
+    function closePreview(){backdrop.classList.remove('show');document.body.style.overflow='';}
+    function cleanName(value){let name=String(value||'1.txt').trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_');if(!name)name='1.txt';if(!name.toLowerCase().endsWith('.txt'))name+='.txt';return name;}
+    async function download(){
+      if(!activeFile)return;
+      const name=cleanName($('#downloadFileName').value),text=activeFile.text;downloadButton.disabled=true;downloadStatus.textContent='Preparando el archivo…';downloadStatus.className='download-status';
+      if(embedded&&window.parent!==window){window.parent.postMessage({type:'xtractor-hl-download',name,text},'*');return;}
+      try{
+        if(typeof window.showSaveFilePicker==='function'){
+          try{const handle=await window.showSaveFilePicker({suggestedName:name,types:[{description:'Archivo de texto',accept:{'text/plain':['.txt']}}]});const writable=await handle.createWritable();await writable.write(text);await writable.close();closePreview();return;}
+          catch(error){if(error.name==='AbortError'){downloadStatus.textContent='Guardado cancelado.';return;}if(!['SecurityError','NotAllowedError'].includes(error.name))throw error;}
+        }
+        const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);closePreview();
+      }catch(error){downloadStatus.textContent=`No se pudo guardar ${name}: ${error.message||'error de escritura'}.`;downloadStatus.className='download-status error';}
+      finally{downloadButton.disabled=false;}
+    }
+    async function isPdf(file){if(file.type.toLowerCase().includes('pdf'))return true;return new TextDecoder().decode(await file.slice(0,1024).arrayBuffer()).includes('%PDF-');}
+    async function extract(file){
+      results.classList.remove('show');outputs={client:null,periods:null};activeFile=null;overlapBox.classList.remove('show');
+      if(!file||!(await isPdf(file))){setStatus('El archivo seleccionado no parece ser un PDF válido.','error');return;}
+      setStatus('Leyendo la historia laboral de Porvenir…');
+      try{
+        const localHttp=location.protocol==='http:'||location.protocol==='https:';
+        const pdfjs=localHttp?await import(new URL('pdf.min.mjs',PDFJS_BASE).href):await import(`${PDFJS_CDN}/pdf.min.mjs`);
+        pdfjs.GlobalWorkerOptions.workerSrc=localHttp?new URL('pdf.worker.min.mjs',PDFJS_BASE).href:`${PDFJS_CDN}/pdf.worker.min.mjs`;
+        const task=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,verbosity:0});
+        task.onPassword=(updatePassword,reason)=>{const bad=reason===(pdfjs.PasswordResponses?.INCORRECT_PASSWORD??2);const password=window.prompt(bad?'La contraseña no es correcta. Inténtalo otra vez:':'Este PDF está protegido. Escribe la contraseña para continuar:');if(password===null){setStatus('Lectura cancelada.');task.destroy();return;}updatePassword(password);};
+        const pdf=await task.promise,pages=[];
+        for(let n=1;n<=pdf.numPages;n++)pages.push(groupRows((await(await pdf.getPage(n)).getTextContent()).items));
+        const allText=normalize(pages.flatMap(page=>page.flatMap(row=>row.items.map(item=>item.s))).join(' ')),format2=isPorvenirFormat2(pages,allText);
+        const identity=format2?getIdentityFormat2(pages):getIdentity(pages),stats=format2?headerStatsFormat2(pages):headerStats(pages);
+        const publicRecords=format2?[]:parsePublicRows(pages),officialRecords=format2?parseMonthlyRowsFormat2(pages):parseRows(pages),records=[...publicRecords,...officialRecords];
+        const looksLikePorvenir=format2||(allText.includes('NOMBRE AFILIADO')&&allText.includes('DOCUMENTO')&&allText.includes('FECHA DE NACIMIENTO')&&stats.total!==null&&stats.porvenir!==null);
+        if(looksLikePorvenir&&!records.length&&!allText.includes('DIAS COTIZADOS'))throw new Error('Este extracto no incluye el campo “días cotizados”. Debes conseguir una historia laboral de Porvenir que venga con días cotizados para poder continuar.');
+        records.sort((a,b)=>a.startYear-b.startYear||a.startMonth-b.startMonth||(a.startDay||1)-(b.startDay||1));
+        if(format2&&!records.length)throw new Error('Reconocí el nuevo formato de Porvenir, pero no encontré filas con mes, días cotizados e IBC desde la segunda página.');
+        const templateSignature=format2?records.length>0&&stats.total!==null:(allText.includes('NOMBRE AFILIADO')&&allText.includes('DOCUMENTO')&&allText.includes('FECHA DE NACIMIENTO')&&records.length>0&&stats.total!==null&&stats.porvenir!==null);
+        if(!templateSignature)throw new Error('Este archivo no corresponde a una historia laboral consolidada de Porvenir. Revisa el fondo emisor y selecciona el PDF de Porvenir.');
+        if(!identity.name||!identity.identification)throw new Error('Reconocí el formato de Porvenir, pero no pude leer los datos del afiliado. Comprueba que el PDF tenga texto seleccionable.');
+        const suggestions=assignSimultaneous(records),text=makeOutput(records);
+        const captured=Math.round(records.reduce((sum,row)=>sum+row.total,0)*100)/100,reported=stats.total;
+        const difference=reported===null?null:Math.round((reported-captured)*100)/100;
+        outputs.client={name:'0.txt',text:format2?clientFileTextFormat2(identity,stats):clientFileText(identity,stats),rows:format2?5:6};
+        outputs.periods={name:'1.txt',text,rows:records.length};
+        fileInfo.textContent=`${identity.name}${identity.identification?` · ${identity.identification}`:''}${identity.issued?` · Generada ${identity.issued}`:''} · ${pdf.numPages} páginas`;
+        recordCount.textContent=format2?`${records.length} periodos mensuales extraídos desde la página 2`:`${records.length} periodos extraídos · ${publicRecords.length} de entidades públicas`;
+        reportedWeeksBox.textContent=reported===null?'No leído':fmtWeeks(reported);
+        capturedWeeksBox.textContent=fmtWeeks(captured);
+        weekDifferenceBox.textContent=difference===null?'No disponible':difference>0?`+${fmtWeeks(difference)}`:fmtWeeks(difference);
+        showOverlaps(suggestions);results.classList.add('show');
+        const overlapMessage=suggestions.length?`Encontré ${fmtWeeks(suggestions.reduce((sum,item)=>sum+item.weeks,0))} semanas simultáneas sugeridas para revisar.`:'No encontré meses con excedentes simultáneos.';
+        setStatus(`Extracción terminada. Se leyeron los periodos ${format2?'mensuales desde la segunda página':'oficiales de Porvenir'}${publicRecords.length?` y ${publicRecords.length} registros de entidades públicas`:''}. ${overlapMessage}`,'success');
+      }catch(error){if(statusBox.textContent==='Lectura cancelada.')return;console.error(error);setStatus(error.message||'No se pudo leer el PDF.','error');}
+    }
+    input.addEventListener('change',event=>{const file=event.target.files?.[0];input.value='';if(file)extract(file);});
+    const drop=$('.drop');for(const name of ['dragenter','dragover'])drop.addEventListener(name,event=>{event.preventDefault();drop.style.borderColor='var(--teal)';});
+    for(const name of ['dragleave','drop'])drop.addEventListener(name,event=>{event.preventDefault();drop.style.borderColor='';});
+    drop.addEventListener('drop',event=>{const file=event.dataTransfer.files?.[0];if(file)extract(file);});
+    $('#viewClientFile').addEventListener('click',()=>openPreview(outputs.client));$('#viewPeriodFile').addEventListener('click',()=>openPreview(outputs.periods));$('#downloadButton').addEventListener('click',download);$('#closeTop').addEventListener('click',closePreview);
+    backdrop.addEventListener('click',event=>{if(event.target===backdrop)closePreview();});
+    $('#newHistory').addEventListener('click',()=>{closePreview();input.value='';outputs={client:null,periods:null};activeFile=null;results.classList.remove('show');fileInfo.textContent='';recordCount.textContent='';reportedWeeksBox.textContent='—';capturedWeeksBox.textContent='—';weekDifferenceBox.textContent='—';overlapBox.replaceChildren();overlapBox.classList.remove('show');setStatus('Listo para cargar una nueva historia laboral.','success');window.scrollTo({top:0,behavior:'smooth'});if(window.parent!==window)window.parent.postMessage({type:'xtractor-hl-scroll-top'},'*');});
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&backdrop.classList.contains('show'))closePreview();});
+    window.addEventListener('message',event=>{
+      if(event.source===window.parent&&event.data?.type==='xtractor-hl-theme')document.documentElement.dataset.theme=event.data.theme==='dark'?'dark':'light';
+      if(event.source===window.parent&&event.data?.type==='xtractor-hl-download-result'){
+        downloadButton.disabled=false;downloadStatus.textContent=String(event.data.message||'');downloadStatus.className=`download-status ${event.data.ok?'success':'error'}`;if(event.data.ok)closePreview();
+      }
+    });
+  </script>
+</body>
+</html>

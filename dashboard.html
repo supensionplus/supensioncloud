@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101d35">
-  <title>Supension Plus | Panel de trabajo</title>
+  <title>Supension Cloud | Panel de trabajo</title>
   <style>
     :root {
       color-scheme: light;
@@ -12,20 +12,21 @@
       --line:#e5ebef; --surface:#fff; --canvas:#f5f7f9; --teal:#0b8987;
       --teal-dark:#087472; --teal-pale:#e8f6f4; --gold:#d9ac59; --shadow:0 14px 42px #162b3d0d;
     }
+    html[data-theme="dark"] { color-scheme:dark; --ink:#e7edf4; --muted:#aab8c6; --line:#334459; --surface:#172537; --canvas:#0e1928; --teal:#27aaa5; --teal-dark:#40c0b6; --teal-pale:#173b3c; --shadow:0 14px 42px #0003; }
     * { box-sizing:border-box; }
-    body { margin:0; min-height:100vh; background:var(--canvas); color:var(--ink); font:15px/1.5 "Segoe UI",Inter,Arial,sans-serif; }
+    body { margin:0; min-height:100vh; background:var(--canvas); color:var(--ink); font:16px/1.55 "Segoe UI",Inter,Arial,sans-serif; }
     button,a { font:inherit; }
     button { cursor:pointer; }
     .app { min-height:100vh; }
     .sidebar { position:fixed; inset:0 auto 0 0; z-index:4; width:264px; display:flex; flex-direction:column; background:var(--navy); color:#eef3f8; padding:22px 15px 16px; transition:transform .22s ease; }
     .brand { display:flex; align-items:center; gap:12px; padding:4px 11px 23px; border-bottom:1px solid #ffffff16; }
     .brand-mark { display:grid; place-items:center; flex:0 0 42px; width:42px; height:42px; border-radius:13px; background:linear-gradient(145deg,#20b2a8,#087977); color:#fff; font-weight:800; font-size:19px; box-shadow:0 7px 18px #0b89874c; }
-    .brand-name { display:block; font-size:15px; line-height:1.2; letter-spacing:.08em; font-weight:800; }
-    .brand-sub { display:block; margin-top:4px; color:#aab8c9; font-size:10px; letter-spacing:.04em; }
+    .brand-name { display:block; font-size:16px; line-height:1.2; letter-spacing:.08em; font-weight:800; }
+    .brand-sub { display:block; margin-top:4px; color:#aab8c9; font-size:11px; letter-spacing:.04em; }
     .nav-scroll { flex:1; overflow:auto; padding:20px 0 12px; scrollbar-width:thin; scrollbar-color:#ffffff24 transparent; }
     .nav-group { margin:0 0 19px; }
-    .nav-heading { margin:0 12px 8px; color:#8799ac; font-size:10px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
-    .nav-item { width:100%; min-height:42px; display:flex; align-items:center; gap:12px; border:0; border-radius:9px; padding:9px 12px; color:#c4cfda; background:transparent; text-align:left; font-size:13px; transition:background .15s,color .15s; }
+    .nav-heading { margin:0 12px 8px; color:#8799ac; font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
+    .nav-item { width:100%; min-height:44px; display:flex; align-items:center; gap:12px; border:0; border-radius:9px; padding:9px 12px; color:#c4cfda; background:transparent; text-align:left; font-size:14px; transition:background .15s,color .15s; }
     .nav-item:hover { color:#fff; background:#ffffff0d; }
     .nav-item.active { color:#fff; background:linear-gradient(90deg,#0b8987,#087472); box-shadow:0 6px 18px #08747245; }
     .nav-icon { width:18px; height:18px; flex:none; opacity:.9; }
@@ -37,22 +38,24 @@
     .profile-user { display:block; color:#9cafc0; font-size:10px; }
     .profile-menu { color:#a6b4c2; font-size:17px; }
     .main { min-height:100vh; margin-left:264px; display:flex; flex-direction:column; }
-    .topbar { position:sticky; top:0; z-index:3; min-height:72px; display:flex; align-items:center; justify-content:space-between; gap:18px; padding:0 34px; border-bottom:1px solid var(--line); background:#ffffffed; backdrop-filter:blur(14px); }
-    .crumbs { display:flex; align-items:center; gap:9px; color:var(--muted); font-size:12px; }
+    .topbar { position:sticky; top:0; z-index:3; min-height:72px; display:flex; align-items:center; justify-content:space-between; gap:18px; padding:0 34px; border-bottom:1px solid var(--line); background:color-mix(in srgb,var(--surface) 94%,transparent); backdrop-filter:blur(14px); }
+    .crumbs { display:flex; align-items:center; gap:9px; color:var(--muted); font-size:13px; }
     .crumbs strong { color:var(--ink); font-weight:700; }
     .crumb-sep { color:#b6c0c8; }
     .top-actions { display:flex; align-items:center; gap:15px; }
-    .date-chip { color:var(--muted); font-size:12px; }
+    .date-chip { color:var(--muted); font-size:13px; }
     .user-chip { display:flex; align-items:center; gap:9px; border:0; background:transparent; color:var(--ink); text-align:left; padding:4px 0; }
     .user-chip .avatar { width:34px; height:34px; font-size:11px; }
-    .user-label { display:block; font-size:11px; line-height:1.2; font-weight:700; }
-    .user-name { display:block; margin-top:3px; color:var(--muted); font-size:10px; }
+    .user-label { display:block; font-size:12px; line-height:1.2; font-weight:700; }
+    .user-name { display:block; margin-top:3px; color:var(--muted); font-size:11px; }
+    .theme-toggle { display:flex; align-items:center; gap:7px; border:1px solid var(--line); border-radius:9px; padding:8px 11px; color:var(--ink); background:var(--surface); font-size:13px; font-weight:650; }
+    .theme-toggle:hover { border-color:var(--teal); }
     .menu-toggle { display:none; width:39px; height:39px; place-items:center; border:1px solid var(--line); border-radius:9px; color:var(--ink); background:#fff; }
     .workspace { width:min(1420px,100%); flex:1; margin:0 auto; padding:30px 34px 34px; }
     .subnav-wrap { margin:0 0 26px; border-bottom:1px solid var(--line); }
     .subnav { display:flex; align-items:center; gap:7px; overflow:auto; scrollbar-width:none; }
     .subnav::-webkit-scrollbar { display:none; }
-    .subnav-btn { position:relative; flex:none; border:0; padding:0 13px 13px; color:var(--muted); background:transparent; font-size:12px; }
+    .subnav-btn { position:relative; flex:none; border:0; padding:0 13px 13px; color:var(--muted); background:transparent; font-size:15px; }
     .subnav-btn:hover { color:var(--ink); }
     .subnav-btn.active { color:var(--teal-dark); font-weight:700; }
     .subnav-btn.active::after { position:absolute; right:12px; bottom:-1px; left:12px; height:2px; border-radius:3px; background:var(--teal); content:""; }
@@ -61,7 +64,7 @@
     .welcome-copy { position:relative; z-index:1; }
     .welcome-kicker { color:#9fe1d8; font-size:11px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
     .welcome h1 { max-width:700px; margin:9px 0 7px; font-size:clamp(24px,3vw,34px); line-height:1.18; letter-spacing:-.025em; }
-    .welcome p { margin:0; color:#c4d2df; font-size:13px; }
+    .welcome p { margin:0; color:#c4d2df; font-size:14px; }
     .welcome-mark { position:relative; z-index:1; display:grid; place-items:center; flex:none; width:106px; height:106px; border:1px solid #ffffff33; border-radius:28px; color:#dbf7f1; background:#ffffff0d; transform:rotate(-5deg); }
     .welcome-mark span { font-size:34px; font-weight:800; letter-spacing:-.07em; transform:rotate(5deg); }
     .section-heading { display:flex; align-items:end; justify-content:space-between; gap:16px; margin:27px 0 13px; }
@@ -93,14 +96,14 @@
     .module-view.show { display:block; }
     .module-eyebrow { color:var(--teal-dark); font-size:10px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; }
     .module-view h1 { margin:6px 0 8px; font-size:27px; letter-spacing:-.025em; }
-    .module-view > p { max-width:650px; color:var(--muted); font-size:13px; }
+    .module-view > p { max-width:650px; color:var(--muted); font-size:15px; }
     .module-placeholder { display:flex; align-items:flex-start; gap:14px; max-width:740px; margin-top:28px; border:1px solid #d9e9e8; border-radius:12px; padding:17px; background:#f6fbfa; }
     .module-placeholder .empty-icon { flex:none; margin:0; }
     .module-placeholder strong { display:block; font-size:12px; }
     .module-placeholder p { margin:4px 0 0; color:var(--muted); font-size:11px; }
     .module-meta { margin-top:21px; color:#8795a0; font-size:10px; }
     .extractor-frame { display:block; width:100%; min-height:620px; height:720px; margin-top:22px; border:1px solid var(--line); border-radius:12px; background:#f3f6f7; }
-    .footer { display:flex; align-items:center; justify-content:space-between; gap:16px; border-top:1px solid var(--line); padding:17px 34px 20px; color:var(--muted); font-size:10px; }
+    .footer { display:flex; align-items:center; justify-content:space-between; gap:16px; border-top:1px solid var(--line); padding:17px 34px 20px; color:var(--muted); font-size:12px; }
     .footer-brand { color:var(--ink); font-weight:800; letter-spacing:.06em; }
     .footer-contact { display:flex; flex-wrap:wrap; align-items:center; gap:14px; }
     .footer a { color:var(--muted); text-decoration:none; }
@@ -116,6 +119,12 @@
     .btn-primary:hover { background:var(--teal-dark); }
     .toast { position:fixed; right:22px; bottom:22px; z-index:10; max-width:min(390px,calc(100% - 44px)); border:1px solid #d6e9e6; border-radius:10px; padding:12px 15px; color:#23534f; background:#effaf8; box-shadow:var(--shadow); font-size:12px; opacity:0; pointer-events:none; transform:translateY(8px); transition:.2s; }
     .toast.show { opacity:1; transform:translateY(0); }
+    html[data-theme="dark"] .topbar,html[data-theme="dark"] .metric,html[data-theme="dark"] .panel,html[data-theme="dark"] .module-view,html[data-theme="dark"] .quick-action,html[data-theme="dark"] .dialog { background:var(--surface); }
+    html[data-theme="dark"] .module-placeholder { border-color:#315759; background:#162d34; }
+    html[data-theme="dark"] .module-placeholder strong,html[data-theme="dark"] .empty-state strong { color:#dce7ee; }
+    html[data-theme="dark"] .empty-state { border-color:#35485b; }
+    html[data-theme="dark"] .menu-toggle,html[data-theme="dark"] .btn:not(.btn-primary),html[data-theme="dark"] .theme-toggle { border-color:var(--line); color:var(--ink); background:#1b2d42; }
+    html[data-theme="dark"] .extractor-frame { background:#101a28; }
     @media(max-width:1100px) { .sidebar { width:238px; } .main { margin-left:238px; } .workspace { padding-right:25px; padding-left:25px; } .topbar { padding:0 25px; } .metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     @media(max-width:760px) {
       .sidebar { transform:translateX(-100%); box-shadow:18px 0 45px #0712263b; }
@@ -135,6 +144,8 @@
     @media(max-width:470px) {
       .user-name { display:none; }
       .user-label { max-width:105px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .theme-toggle { gap:0; padding:8px; }
+      .theme-toggle span { display:none; }
       .welcome-mark { display:none; }
       .metrics { gap:9px; }
       .metric { min-height:113px; padding:13px; }
@@ -150,7 +161,7 @@
     <aside id="sidebar" class="sidebar" aria-label="Navegación principal">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">S+</div>
-        <div><span class="brand-name">SUPENSION PLUS</span><span class="brand-sub">Expertos en asesoría pensional</span></div>
+        <div><span class="brand-name">SUPENSION CLOUD</span><span class="brand-sub">Expertos en asesoría pensional</span></div>
       </div>
       <nav id="mainNav" class="nav-scroll"></nav>
       <div class="sidebar-profile">
@@ -163,8 +174,9 @@
     <div class="main">
       <header class="topbar">
         <button id="menuToggle" class="menu-toggle" type="button" aria-label="Abrir menú">☰</button>
-        <div class="crumbs"><span>Supension Plus</span><span class="crumb-sep">/</span><strong id="crumbCurrent">Inicio</strong></div>
+        <div class="crumbs"><span>Supension Cloud</span><span class="crumb-sep">/</span><strong id="crumbCurrent">Inicio</strong></div>
         <div class="top-actions">
+          <button id="themeToggle" class="theme-toggle" type="button" aria-label="Cambiar tema">🌙 <span>Oscuro</span></button>
           <span id="today" class="date-chip"></span>
           <button id="userChip" class="user-chip" type="button" aria-label="Opciones de usuario">
             <span class="avatar" aria-hidden="true">CC</span>
@@ -181,7 +193,7 @@
             <div class="welcome-copy">
               <div class="welcome-kicker">Tu espacio profesional</div>
               <h1 id="welcomeTitle">Bienvenido, CESAR AUGUSTO CANO PAREJA</h1>
-              <p>SUPENSION PLUS · Expertos en asesoría pensional</p>
+              <p>SUPENSION CLOUD · Expertos en asesoría pensional</p>
             </div>
             <div class="welcome-mark" aria-hidden="true"><span>S+</span></div>
           </div>
@@ -208,7 +220,7 @@
       </main>
 
       <footer class="footer">
-        <span class="footer-brand">SUPENSION PLUS</span>
+        <span class="footer-brand">SUPENSION CLOUD</span>
         <div class="footer-contact"><a href="mailto:supensionplus@gmail.com">supensionplus@gmail.com</a><a href="https://wa.me/57311771553" target="_blank" rel="noopener noreferrer">WhatsApp +57 311 771 5553</a></div>
         <span>Expertos en asesoría pensional</span>
       </footer>
@@ -234,7 +246,7 @@
         {id:'expedientes',label:'Expedientes',icon:'▤',sub:['Todos los expedientes','En curso','Archivados'],description:'Organización de casos y documentos de cada cliente.'}
       ]},
       {title:'Herramientas pensionales',items:[
-        {id:'historias',label:'Xtractor HL',icon:'▧',sub:['Colpensiones','Porvenir','Proteccion','Colffondos','Skandia'],description:'Herramientas para cargar y extraer historias laborales de cada administradora pensional.'},
+        {id:'historias',label:'Xtractor HL',icon:'▧',sub:['Colpensiones','Porvenir 01','Porvenir 02','Proteccion','Colfondos','Skandia'],description:'Herramientas para cargar y extraer historias laborales de cada administradora pensional.'},
         {id:'liquidaciones',label:'Liquidaciones',icon:'∑',sub:['Pensión de vejez','Pensión de invalidez','Pensión de sobrevivientes','Indemnización sustitutiva'],description:'Herramientas para preparar y revisar liquidaciones pensionales.'},
         {id:'proyecciones',label:'Proyecciones',icon:'⌁',sub:['Proyección de mesada','Comparar escenarios','Simulador'],description:'Espacio para proyecciones y comparación de escenarios.'},
         {id:'tiempos',label:'Tiempos públicos',icon:'◷',sub:['Resumen de tiempos','Periodos públicos','CETIL'],description:'Revisión de periodos de servicio público y sus soportes.'},
@@ -255,9 +267,23 @@
     const moduleView=document.querySelector('#moduleView');
     const sidebar=document.querySelector('#sidebar');
     const overlay=document.querySelector('#logoutOverlay');
+    const themeButton=document.querySelector('#themeToggle');
+    function applyTheme(theme,save=true){
+      const mode=theme==='dark'?'dark':'light';
+      document.documentElement.dataset.theme=mode;
+      themeButton.innerHTML=mode==='dark'?'☀️ <span>Claro</span>':'🌙 <span>Oscuro</span>';
+      themeButton.setAttribute('aria-label',mode==='dark'?'Cambiar a tema claro':'Cambiar a tema oscuro');
+      if(save){try{localStorage.setItem('supension-cloud-theme',mode);}catch{}}
+      const frame=document.querySelector('#extractorFrame');
+      if(frame?.contentWindow) frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:mode},'*');
+    }
+    let initialTheme='light';
+    try{initialTheme=localStorage.getItem('supension-cloud-theme')==='dark'?'dark':'light';}catch{}
+    applyTheme(initialTheme,false);
+    themeButton.addEventListener('click',()=>applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark'));
     function iconSvg(char){return `<span class="nav-icon" aria-hidden="true" style="display:grid;place-items:center;font-size:17px">${char}</span>`;}
     function renderNav(){
-      nav.innerHTML=GROUPS.map(group=>`<section class="nav-group"><h2 class="nav-heading">${group.title}</h2>${group.items.map(item=>`<button class="nav-item ${item.id===currentModule?'active':''}" type="button" data-module="${item.id}" ${item.id===currentModule?'aria-current="page"':''}>${iconSvg(item.icon)}<span>${item.label}</span>${item.id==='historias'?'<span class="nav-count">5</span>':''}</button>`).join('')}</section>`).join('');
+      nav.innerHTML=GROUPS.map(group=>`<section class="nav-group"><h2 class="nav-heading">${group.title}</h2>${group.items.map(item=>`<button class="nav-item ${item.id===currentModule?'active':''}" type="button" data-module="${item.id}" ${item.id===currentModule?'aria-current="page"':''}>${iconSvg(item.icon)}<span>${item.label}</span>${item.id==='historias'?'<span class="nav-count">6</span>':''}</button>`).join('')}</section>`).join('');
       nav.querySelectorAll('[data-module]').forEach(button=>button.addEventListener('click',()=>selectModule(button.dataset.module)));
     }
     function renderSubnav(){
@@ -276,8 +302,29 @@
       homeView.style.display=currentModule==='inicio'?'block':'none';
       moduleView.classList.toggle('show',currentModule!=='inicio');
       if(currentModule==='inicio')return;
+      if(currentModule==='historias'&&currentSubmenu==='Skandia'){
+        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>Skandia</h1><p>Carga una Historia Laboral Consolidada de Skandia para extraer y revisar sus periodos cotizados.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_skandia.html?embed=1&amp;rev=05" title="Extractor de historia laboral de Skandia"></iframe>`;
+        const frame=document.querySelector('#extractorFrame');
+        frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:document.documentElement.dataset.theme||'light'},'*'));
+        return;
+      }
       if(currentModule==='historias'&&currentSubmenu==='Colpensiones'){
-        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>Colpensiones</h1><p>Selecciona una historia laboral unificada para generar y revisar los archivos de extracción.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_historia_laboral.html?embed=1&amp;rev=20261114c" title="Extractor de historia laboral de Colpensiones"></iframe>`;
+        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>Colpensiones</h1><p>Selecciona una historia laboral unificada para generar y revisar los archivos de extracción.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_historia_laboral.html?embed=1&amp;rev=04" title="Extractor de historia laboral de Colpensiones"></iframe>`;
+        const frame=document.querySelector('#extractorFrame');
+        frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:document.documentElement.dataset.theme||'light'},'*'));
+        return;
+      }
+      const fundModules={
+        'Porvenir 01':{title:'Porvenir 01',file:'extractor_porvenir01.html',revision:'01',description:'Versión anterior del extractor de historias laborales de Porvenir.'},
+        'Porvenir 02':{title:'Porvenir 02',file:'extractor_porvenir02.html',revision:'06',description:'Extractor para el nuevo formato mensual de historias laborales de Porvenir.'},
+        Proteccion:{title:'Protección',file:'extractor_proteccion.html',revision:'04',description:'Carga una historia laboral de Protección para extraer y revisar sus periodos cotizados.'},
+        Colfondos:{title:'Colfondos',file:'extractor_colfondos.html',revision:'02',description:'Carga una historia laboral de Colfondos para extraer y revisar sus periodos cotizados.'}
+      };
+      const fundModule=currentModule==='historias'?fundModules[currentSubmenu]:null;
+      if(fundModule){
+        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>${fundModule.title}</h1><p>${fundModule.description}</p><iframe id="extractorFrame" class="extractor-frame" src="${fundModule.file}?embed=1&amp;rev=${fundModule.revision}" title="Extractor de historia laboral de ${fundModule.title}"></iframe>`;
+        const frame=document.querySelector('#extractorFrame');
+        frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:document.documentElement.dataset.theme||'light'},'*'));
         return;
       }
       const moduleFile=currentModule==='historias'?`modulos/xtractor-hl/${currentSubmenu.toLowerCase()}.html`:`modulos/${currentModule}.html`;
