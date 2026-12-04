@@ -1896,8 +1896,8 @@ ${detailRows}
       if(ch === '"' && quoted && next === '"'){cell+='"';i++;}
       else if(ch === '"'){quoted=!quoted;}
       else if(ch === ',' && !quoted){row.push(cell);cell="";}
-      else if((ch === "\\n" || ch === "\\r") && !quoted){
-        if(ch==="\\r" && next==="\\n") i++;
+      else if((ch === "\n" || ch === "\r") && !quoted){
+        if(ch==="\r" && next==="\n") i++;
         row.push(cell); if(row.some(v=>v.trim()!=="")) rows.push(row);
         row=[];cell="";
       } else cell+=ch;
@@ -1908,9 +1908,9 @@ ${detailRows}
   function expiryDate(value){
     const v=String(value||"").trim();
     if(!v) return null;
-    let m=v.match(/^(\\d{1,2})[\\/-](\\d{1,2})[\\/-](\\d{4})$/);
+    let m=v.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
     if(m) return new Date(Number(m[3]),Number(m[2])-1,Number(m[1]),23,59,59,999);
-    m=v.match(/^(\\d{4})-(\\d{2})-(\\d{2})/);
+    m=v.match(/^(\d{4})-(\d{2})-(\d{2})/);
     if(m) return new Date(Number(m[1]),Number(m[2])-1,Number(m[3]),23,59,59,999);
     const d=new Date(v); if(isNaN(d.getTime())) return null;
     d.setHours(23,59,59,999); return d;
@@ -1920,8 +1920,12 @@ ${detailRows}
     try { response=await fetch(USERS_CSV_URL,{cache:"no-store"}); }
     catch(e){ throw new Error("No se pudo consultar Google Sheets. Verifica que la hoja esté publicada para lectura y que haya conexión a internet."); }
     if(!response.ok) throw new Error("Google Sheets no permitió consultar la pestaña Users. Revisa el acceso público.");
-    const rows=parseCSV(await response.text());
-    if(rows.length<2) throw new Error("La pestaña Users está vacía o no se pudo leer.");
+    const responseText=await response.text();
+    if (/<!doctype html|<html|accounts\\.google\\.com/i.test(responseText.slice(0,1200))) {
+      throw new Error("Google devolvió una página web en lugar del CSV. Verifica que el documento esté compartido como lector para cualquier persona con el enlace.");
+    }
+    const rows=parseCSV(responseText);
+    if(rows.length<2) throw new Error("Google Sheets respondió, pero no hay filas de usuarios legibles en la pestaña Users. Verifica que el nombre de la pestaña sea Users y que los datos estén en A:D.");
     const data=rows.slice(1).find(r=>String(r[0]||"").trim().toLowerCase()===username.toLowerCase() && String(r[1]||"")===password);
     if(!data) throw new Error("Usuario o contraseña incorrectos.");
     const expires=expiryDate(data[3]);
