@@ -368,19 +368,26 @@
       }
       const createWorker=window.Tesseract?.createWorker;
       if(typeof createWorker!=='function')throw new Error('El lector OCR no quedó disponible en este navegador.');
+      const totalPages=neededPages.filter(Boolean).length;
+      let completedPages=0,currentPageNumber=0;
       const worker=await createWorker('spa+eng',1,{logger:message=>{
         if(message.status==='loading language traineddata')setStatus('Descargando los datos de lectura en español e inglés…');
-        else if(message.status==='recognizing text')setStatus(`Leyendo la impresión escaneada: ${Math.round((message.progress||0)*100)}%`);
+        else if(message.status==='recognizing text'){
+          const overallProgress=totalPages?Math.min(100,Math.round(((completedPages+(message.progress||0))/totalPages)*100)):100;
+          setStatus(`Leyendo la impresión escaneada · página ${currentPageNumber} de ${pdf.numPages} · ${overallProgress}% total`);
+        }
       }});
       const pages=[];
       try{
         for(let n=1;n<=pdf.numPages;n++){
           if(!neededPages[n-1]){pages.push(null);continue;}
+          currentPageNumber=n;
           const page=await pdf.getPage(n),scale=1.8,viewport=page.getViewport({scale}),canvas=document.createElement('canvas');
           canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
           await page.render({canvasContext:canvas.getContext('2d',{willReadFrequently:true}),viewport}).promise;
           const recognized=await worker.recognize(canvas);
           pages.push(groupOCRWords(recognized.data.words||[],canvas.height,scale));
+          completedPages++;
           canvas.width=canvas.height=0;
         }
       }finally{await worker.terminate();}
