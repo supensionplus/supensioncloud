@@ -43,6 +43,12 @@
     body.ex-dark .ex-summary-row.total { background: #263d54; color: #fff; }
     body.ex-dark .ex-header { box-shadow: none; }
     body.ex-dark .ex-btn-secondary:hover { background: #2a3b4b; }
+    #exhodus-module .ex-abonos-table input { width:100%; min-width:0; padding:9px 10px; border:1px solid var(--ex-border); border-radius:7px; background:var(--ex-surface); color:var(--ex-text); font:inherit; }
+    #exhodus-module .ex-abonos-table td { vertical-align:middle; }
+    #exhodus-module .ex-abonos-table .btn-del-abono { padding:7px 10px; }
+    #exhodus-module .ex-empty-abonos { color:var(--ex-text-muted); padding:12px 2px; }
+    body.ex-dark .ex-abonos-table input { background:#182432; color:#e5edf5; border-color:#344657; }
+
 
     /* ==========================================================================
        ESTILOS ENCAPSULADOS PARA MÓDULO DE DASHBOARD (#exhodus-module)
@@ -732,12 +738,16 @@
 
   <!-- SECCIÓN DINÁMICA DE ABONOS -->
   <section class="ex-card no-print">
-    <h2 class="ex-card-title">
-      <span>3. Registro de Abonos / Pagos Parciales</span>
+    <h2 class="ex-card-title"><span>3. Registro de Abonos / Pagos Parciales</span></h2>
+    <div class="ex-table-wrap">
+      <table class="ex-table ex-abonos-table">
+        <thead><tr><th style="width:42%">Fecha del pago</th><th>Valor del abono (COP)</th><th style="width:100px">Acción</th></tr></thead>
+        <tbody id="abonos-container"></tbody>
+      </table>
+    </div>
+    <div id="abonos-empty-msg" class="ex-empty-abonos">No se han registrado abonos. Utiliza el botón «Agregar abono» para añadir pagos.</div>
+    <div class="ex-actions" style="justify-content:flex-start;margin-top:12px;">
       <button type="button" id="btn-add-abono" class="ex-btn ex-btn-secondary">+ Agregar abono</button>
-    </h2>
-    <div id="abonos-container" class="ex-abonos-list">
-      <div class="ex-empty-abonos" id="abonos-empty-msg">No se han registrado abonos. Haz clic en "+ Agregar abono" si existen pagos parciales.</div>
     </div>
 
     <div class="ex-actions">
@@ -1020,27 +1030,19 @@
        ======================================================================== */
     function addAbonoRow(fechaVal = "", valorVal = "") {
       elAbonosEmpty.style.display = "none";
-      const row = document.createElement("div");
+      const row = document.createElement("tr");
       row.className = "ex-abono-row";
       row.innerHTML = `
-        <div class="ex-field">
-          <label>Fecha del Pago</label>
-          <input type="date" class="abono-fecha" value="${fechaVal}">
-        </div>
-        <div class="ex-field">
-          <label>Valor del Abono (COP)</label>
-          <input type="number" class="abono-valor" min="0" step="any" placeholder="Ej. 2000000" value="${valorVal}">
-        </div>
-        <button type="button" class="ex-btn ex-btn-danger btn-del-abono" title="Eliminar abono">✕</button>
+        <td><input type="date" class="abono-fecha" value="${String(fechaVal).replace(/"/g,"&quot;")}" aria-label="Fecha del pago"></td>
+        <td><input type="number" class="abono-valor" min="0" step="any" placeholder="Ej. 2000000" value="${String(valorVal).replace(/"/g,"&quot;")}" aria-label="Valor del abono en pesos"></td>
+        <td><button type="button" class="ex-btn ex-btn-danger btn-del-abono" title="Eliminar abono">Eliminar</button></td>
       `;
-
       row.querySelector(".btn-del-abono").addEventListener("click", () => {
         row.remove();
         if (elAbonosContainer.querySelectorAll(".ex-abono-row").length === 0) {
           elAbonosEmpty.style.display = "block";
         }
       });
-
       elAbonosContainer.appendChild(row);
     }
 
@@ -1440,65 +1442,85 @@
       if (!lastLiquidationData || !elResults.classList.contains("show")) {
         showAlert("Primero genera una liquidación para exportar a Excel.", "info"); return;
       }
-      const d=lastLiquidationData, form=getFormSnapshot();
-      const esc=v=>String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-      const cell=(v,cls="")=>`<td class="${cls}" style="mso-number-format:'\\@';">${esc(v)}</td>`;
-      const moneyText=v=>formatMoney(Number(v)||0,d.decimals);
-      const settings=[
-        ["FIRMA LIQUIDADORA",form["firma-nombre"]],["NIT FIRMA",form["firma-nit"]],
-        ["CLIENTE / DEMANDADO",clientName],["NIT / CÉDULA CLIENTE",form["cliente-nit"]],
-        ["RADICADO / REFERENCIA",form["proceso-radicado"]],["CAPITAL INICIAL",moneyText(d.capitalInicial)],
-        ["DECIMALES MONEDA",d.decimals],["BASE DE DÍAS",d.baseDias==="real"?"Calendario real":"Comercial / Laboral (30 días)"],
-        ["ORIGEN DE TASAS",d.modoTasas==="manual"?"Tasas Manuales / Pactadas":"Tasas Superfinanciera"],
-        ["INTERESES DE PLAZO DESDE",form["fecha-plazo-desde"]||"—"],["INTERESES DE MORA DESDE",form["fecha-mora-desde"]||"—"],
-        ["LIQUIDAR INTERESES HASTA",form["fecha-hasta"]],
-        ["TASA PLAZO MENSUAL (%)",form["tasa-plazo-manual"]?form["tasa-plazo-manual"]+"%":"—"],
-        ["TASA MORA MENSUAL (%)",form["tasa-mora-manual"]?form["tasa-mora-manual"]+"%":"—"],
-        ["TOTAL INTERÉS PLAZO",moneyText(d.totalInteresPlazo)],["TOTAL INTERÉS MORA",moneyText(d.totalInteresMora)],
-        ["TOTAL INTERESES CAUSADOS",moneyText(d.totalInteresPlazo+d.totalInteresMora)],
-        ["TOTAL ABONOS",moneyText(d.totalAbonos)],["ABONOS A INTERESES",moneyText(d.totalAbonoInteres)],
-        ["ABONOS A CAPITAL",moneyText(d.totalAbonoCapital)],["SALDO INTERESES",moneyText(d.saldoInteresFinal)],
-        ["SALDO CAPITAL",moneyText(d.saldoCapitalFinal)],["GRAN TOTAL A PAGAR",moneyText(d.saldoCapitalFinal+d.saldoInteresFinal)]
+      const d = lastLiquidationData, form = getFormSnapshot();
+      const esc = v => String(v == null ? "" : v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+      const moneyText = v => formatMoney(Number(v)||0,d.decimals);
+      const waText = "Cordial saludo, estoy interesado en Exhodus. Mi nombre es ";
+      const waUrl = "https://wa.me/573117715353?text=" + encodeURIComponent(waText);
+      const styles = `
+        <Styles>
+          <Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Center"/><Font ss:FontName="Calibri" ss:Size="10" ss:Color="#172536"/></Style>
+          <Style ss:ID="Title"><Font ss:FontName="Calibri" ss:Size="18" ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#173B5B" ss:Pattern="Solid"/><Alignment ss:Vertical="Center"/></Style>
+          <Style ss:ID="Section"><Font ss:Bold="1" ss:Size="12" ss:Color="#FFFFFF"/><Interior ss:Color="#173B5B" ss:Pattern="Solid"/></Style>
+          <Style ss:ID="Header"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#315A7D" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#173B5B"/></Borders><Alignment ss:Vertical="Center" ss:WrapText="1"/></Style>
+          <Style ss:ID="Label"><Font ss:Bold="1"/><Interior ss:Color="#EAF0F5" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D5DEE7"/></Borders></Style>
+          <Style ss:ID="Value"><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D5DEE7"/></Borders><Alignment ss:WrapText="1"/></Style>
+          <Style ss:ID="Link"><Font ss:Color="#0563C1" ss:Underline="Single"/><Alignment ss:WrapText="1"/></Style>
+          <Style ss:ID="Data"><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D5DEE7"/></Borders><Alignment ss:Vertical="Center"/></Style>
+          <Style ss:ID="Abono"><Interior ss:Color="#E8F7EF" ss:Pattern="Solid"/><Font ss:Color="#075D45"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#C5E8D7"/></Borders></Style>
+        </Styles>`;
+      const strCell=(value,style="Data",extra="")=>`<Cell ss:StyleID="${style}" ${extra}><Data ss:Type="String">${esc(value)}</Data></Cell>`;
+      const blankCell=()=>`<Cell/>`;
+      const config = [
+        ["Nombre de la firma",form["firma-nombre"]],["NIT de la firma",form["firma-nit"]],
+        ["Nombre del cliente",clientName],["NIT / Cédula del cliente",form["cliente-nit"]],
+        ["Radicado / referencia",form["proceso-radicado"]],["Capital inicial (COP)",moneyText(d.capitalInicial)],
+        ["Decimales en moneda",String(d.decimals)],["Base de días",d.baseDias==="real"?"Calendario real (28/29/30/31 días)":"Comercial / Laboral (30 días)"],
+        ["Origen de tasas",d.modoTasas==="manual"?"Tasas Manuales / Pactadas":"Tasas Superfinanciera"],
+        ["Intereses de plazo desde",form["fecha-plazo-desde"]||"No aplica"],["Intereses de mora desde",form["fecha-mora-desde"]||"No aplica"],
+        ["Liquidar intereses hasta",form["fecha-hasta"]||""],["Tasa de plazo mensual (%)",form["tasa-plazo-manual"]||"Automática"],
+        ["Tasa de mora mensual (%)",form["tasa-mora-manual"]||"Automática"],
+        ["Total interés de plazo",moneyText(d.totalInteresPlazo)],["Total interés de mora",moneyText(d.totalInteresMora)],
+        ["Total intereses causados",moneyText(d.totalInteresPlazo+d.totalInteresMora)],["Total abonos",moneyText(d.totalAbonos)],
+        ["Abonos aplicados a intereses",moneyText(d.totalAbonoInteres)],["Abonos aplicados a capital",moneyText(d.totalAbonoCapital)],
+        ["Saldo de intereses",moneyText(d.saldoInteresFinal)],["Saldo de capital",moneyText(d.saldoCapitalFinal)],
+        ["Total adeudado",moneyText(d.saldoCapitalFinal+d.saldoInteresFinal)]
       ];
-      const headers=["Desde","Hasta","Días","Tipo","Tasa mes","Interés período","Interés acumulado","Saldo capital","Detalle abono"];
-      const chronology=d.rows.map(r=>{
+      const configRows=config.map(([label,value])=>`<Row>${strCell(label,"Label")}${strCell(value,"Value")}</Row>`).join("");
+      const detailRows=d.rows.map(r=>{
         if(r.kind==="abono"){
-          const detail=`Pago: ${moneyText(r.pago)} | A intereses: ${moneyText(r.aInteres)} | A capital: ${moneyText(r.aCapital)}`;
-          return [formatDate(r.fecha),formatDate(r.fecha),"0","ABONO","—","—",moneyText(r.nuevoSaldoInteres),moneyText(r.nuevoSaldoCapital),detail,"abono"];
+          const vals=[formatDate(r.fecha),formatDate(r.fecha),"0","ABONO","—","—",moneyText(r.nuevoSaldoInteres),moneyText(r.nuevoSaldoCapital),
+            `Pago: ${moneyText(r.pago)} | A intereses: ${moneyText(r.aInteres)} | A capital: ${moneyText(r.aCapital)}`];
+          return `<Row>${vals.map(v=>strCell(v,"Abono")).join("")}</Row>`;
         }
-        return [formatDate(r.desde),formatDate(r.hasta),r.dias,r.type,formatPercent(r.tasaMes),moneyText(r.interesPeriodo),moneyText(r.interesAcumulado),moneyText(r.saldoCapital),"—",""];
-      });
-      const rows=[];
-      // Fila 1 y 2: configuración a la izquierda.
-      rows.push(`<tr><td colspan="2" class="sect">1. Configuración de la liquidación</td><td></td><td></td><td colspan="9"></td></tr>`);
-      rows.push(`<tr><th>Concepto</th><th>Valor</th><td></td><td></td><td colspan="9"></td></tr>`);
-      // Fila 3: sección cronológica exactamente desde E3, mientras continúa configuración en A:B.
-      const configAt=(idx)=>idx<settings.length?cell(settings[idx][0],"cfg")+cell(settings[idx][1]):"<td></td><td></td>";
-      rows.push(`<tr>${configAt(0)}<td></td><td></td><td colspan="9" class="sect">Liquidación de la obligación</td></tr>`);
-      // Fila 4 en blanco a la derecha; fila 5 contiene los encabezados de la liquidación.
-      rows.push(`<tr>${configAt(1)}<td></td><td></td><td colspan="9"></td></tr>`);
-      rows.push(`<tr>${configAt(2)}<td></td><td></td>${headers.map(h=>`<th>${esc(h)}</th>`).join("")}</tr>`);
-      // Desde fila 6, configuración sigue en A:B y el detalle empieza debajo de los encabezados en E.
-      const totalRows=Math.max(settings.length,3+chronology.length);
-      for(let idx=3;idx<totalRows;idx++){
-        const left=configAt(idx);
-        const item=chronology[idx-3];
-        let right="<td></td>".repeat(9);
-        if(item){
-          const cls=item[9]==="abono"?"abono":"";
-          right=item.slice(0,9).map(v=>cell(v,cls)).join("");
-        }
-        rows.push(`<tr>${left}<td></td><td></td>${right}</tr>`);
-      }
-      const html=`<html><head><meta charset="utf-8"><style>
-        body{font-family:Calibri,Arial,sans-serif;color:#172536}table{border-collapse:collapse}
-        td,th{border:1px solid #b8c5d1;padding:6px 8px;font-size:10pt;vertical-align:top}
-        th{background:#173b5b;color:#fff;font-weight:bold}.sect{background:#173b5b;color:#fff;font-weight:bold;font-size:13pt}
-        .cfg{background:#f0f4f7;font-weight:bold}.abono{background:#e8f7ef;color:#075d45}
-      </style></head><body><table>${rows.join("")}</table>
-      <p>Archivo generado por EXHODUS para ${esc(clientName)} el ${esc(new Date().toLocaleString("es-CO"))}.</p></body></html>`;
-      downloadBlob("\\uFEFF"+html,"application/vnd.ms-excel;charset=utf-8",safeFileName(clientName)+"_liquidacion_exhodus.xls");
-      showAlert("Liquidación exportada a Excel para "+clientName+".","info");
+        const vals=[formatDate(r.desde),formatDate(r.hasta),String(r.dias),r.type,formatPercent(r.tasaMes),moneyText(r.interesPeriodo),moneyText(r.interesAcumulado),moneyText(r.saldoCapital),"—"];
+        return `<Row>${vals.map(v=>strCell(v,"Data")).join("")}</Row>`;
+      }).join("");
+      const headers=["Desde","Hasta","Días","Tipo","Tasa mes","Interés período","Interés acumulado","Saldo capital","Detalle abono"];
+      const headerRow=`<Row ss:Height="30">${headers.map(v=>strCell(v,"Header")).join("")}</Row>`;
+      const workbook=`<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" xmlns:html="http://www.w3.org/TR/REC-html40">
+${styles}
+<Worksheet ss:Name="Configuracion"><Table>
+<Column ss:Width="230"/><Column ss:Width="300"/>
+<Row ss:Height="34"><Cell ss:MergeAcross="1" ss:StyleID="Title"><Data ss:Type="String">EXHODUS — Liquidador de Intereses</Data></Cell></Row>
+<Row><Cell ss:MergeAcross="1"><Data ss:Type="String">Correo: supensionplus@gmail.com</Data></Cell></Row>
+<Row><Cell ss:MergeAcross="1" ss:StyleID="Link" ss:HRef="mailto:supensionplus@gmail.com"><Data ss:Type="String">Enviar correo a supensionplus@gmail.com</Data></Cell></Row>
+<Row><Cell ss:MergeAcross="1" ss:StyleID="Link" ss:HRef="${waUrl}"><Data ss:Type="String">WhatsApp: 311 771 5353 — ${waText}</Data></Cell></Row>
+<Row ss:Height="8"><Cell ss:MergeAcross="1"/></Row>
+<Row><Cell ss:MergeAcross="1" ss:StyleID="Section"><Data ss:Type="String">Configuración</Data></Cell></Row>
+${configRows}
+</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><FreezePanes/><FrozenNoSplit/><SplitHorizontal>6</SplitHorizontal><TopRowBottomPane>6</TopRowBottomPane><ActivePane>2</ActivePane></WorksheetOptions></Worksheet>
+<Worksheet ss:Name="Liquidacion"><Table>
+${[100,100,55,75,75,115,125,115,260].map(w=>`<Column ss:Width="${w}"/>`).join("")}
+<Row ss:Height="34"><Cell ss:MergeAcross="8" ss:StyleID="Title"><Data ss:Type="String">EXHODUS — Liquidador de Intereses</Data></Cell></Row>
+<Row><Cell ss:MergeAcross="8"><Data ss:Type="String">Correo: supensionplus@gmail.com</Data></Cell></Row>
+<Row><Cell ss:MergeAcross="8" ss:StyleID="Link" ss:HRef="${waUrl}"><Data ss:Type="String">WhatsApp: 311 771 5353 — ${waText}</Data></Cell></Row>
+<Row ss:Height="8"><Cell ss:MergeAcross="8"/></Row>
+<Row ss:Height="26"><Cell ss:MergeAcross="8" ss:StyleID="Section"><Data ss:Type="String">Liquidación de Intereses</Data></Cell></Row>
+${headerRow}
+${detailRows}
+<Row ss:Height="8"><Cell ss:MergeAcross="8"/></Row>
+<Row><Cell ss:MergeAcross="4" ss:StyleID="Label"><Data ss:Type="String">Capital inicial</Data></Cell>${strCell(moneyText(d.capitalInicial),"Value")}</Row>
+<Row><Cell ss:MergeAcross="4" ss:StyleID="Label"><Data ss:Type="String">Total intereses de plazo</Data></Cell>${strCell(moneyText(d.totalInteresPlazo),"Value")}</Row>
+<Row><Cell ss:MergeAcross="4" ss:StyleID="Label"><Data ss:Type="String">Total intereses de mora</Data></Cell>${strCell(moneyText(d.totalInteresMora),"Value")}</Row>
+<Row><Cell ss:MergeAcross="4" ss:StyleID="Label"><Data ss:Type="String">Total abonos</Data></Cell>${strCell(moneyText(d.totalAbonos),"Value")}</Row>
+<Row><Cell ss:MergeAcross="4" ss:StyleID="Label"><Data ss:Type="String">Total adeudado</Data></Cell>${strCell(moneyText(d.saldoCapitalFinal+d.saldoInteresFinal),"Value")}</Row>
+</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><FreezePanes/><FrozenNoSplit/><SplitHorizontal>6</SplitHorizontal><TopRowBottomPane>6</TopRowBottomPane><ActivePane>2</ActivePane></WorksheetOptions></Worksheet>
+</Workbook>`;
+      downloadBlob("\\uFEFF"+workbook,"application/vnd.ms-excel;charset=utf-8",safeFileName(clientName)+"_liquidacion_exhodus.xls");
+      showAlert("Libro Excel con pestañas Configuracion y Liquidacion exportado para "+clientName+".","info");
     }
 
     function applyTheme(dark) {
