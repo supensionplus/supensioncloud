@@ -1457,7 +1457,9 @@
           <Style ss:ID="Value"><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D5DEE7"/></Borders><Alignment ss:WrapText="1"/></Style>
           <Style ss:ID="Link"><Font ss:Color="#0563C1" ss:Underline="Single"/><Alignment ss:WrapText="1"/></Style>
           <Style ss:ID="Data"><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#D5DEE7"/></Borders><Alignment ss:Vertical="Center"/></Style>
-          <Style ss:ID="Abono"><Interior ss:Color="#E8F7EF" ss:Pattern="Solid"/><Font ss:Color="#075D45"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#C5E8D7"/></Borders></Style>
+          <Style ss:ID="Abono"><Interior ss:Color="#FCE8E6" ss:Pattern="Solid"/><Font ss:Color="#B3261E" ss:Bold="1"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E8B7B3"/></Borders></Style>
+          <Style ss:ID="AbonoLabel"><Interior ss:Color="#FFF3E0" ss:Pattern="Solid"/><Font ss:Color="#7A4300" ss:Bold="1"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#F0D2A6"/></Borders></Style>
+          <Style ss:ID="Saldo"><Interior ss:Color="#E8F7EF" ss:Pattern="Solid"/><Font ss:Color="#075D45" ss:Bold="1"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#C5E8D7"/></Borders></Style>
         </Styles>`;
       const strCell=(value,style="Data",extra="")=>`<Cell ss:StyleID="${style}" ${extra}><Data ss:Type="String">${esc(value)}</Data></Cell>`;
       const blankCell=()=>`<Cell/>`;
@@ -1477,17 +1479,27 @@
         ["Total adeudado",moneyText(d.saldoCapitalFinal+d.saldoInteresFinal)]
       ];
       const configRows=config.map(([label,value])=>`<Row>${strCell(label,"Label")}${strCell(value,"Value")}</Row>`).join("");
+      const headers=["Desde","Hasta","Días","Tipo","Tasa mes","Interés período","Interés acumulado","Saldo capital"];
+      const headerRow=`<Row ss:Height="30">${headers.map(v=>strCell(v,"Header")).join("")}</Row>`;
       const detailRows=d.rows.map(r=>{
         if(r.kind==="abono"){
-          const vals=[formatDate(r.fecha),formatDate(r.fecha),"0","ABONO","—","—",moneyText(r.nuevoSaldoInteres),moneyText(r.nuevoSaldoCapital),
-            `Pago: ${moneyText(r.pago)} | A intereses: ${moneyText(r.aInteres)} | A capital: ${moneyText(r.aCapital)}`];
-          return `<Row>${vals.map(v=>strCell(v,"Abono")).join("")}</Row>`;
+          // El abono se presenta en tres líneas compactas, sin columna adicional:
+          // 1) valor total; 2) aplicación negativa a intereses y capital;
+          // 3) saldos resultantes en las columnas de intereses y capital.
+          const label=(text,style="AbonoLabel") =>
+            `<Cell ss:MergeAcross="5" ss:StyleID="${style}"><Data ss:Type="String">${esc(text)}</Data></Cell>`;
+          const blank=()=>"<Cell/>";
+          const amount=(value,style="Abono") =>
+            `<Cell ss:StyleID="${style}"><Data ss:Type="String">${esc(value)}</Data></Cell>`;
+          const rows=[];
+          rows.push(`<Row ss:Height="22">${label("VALOR ABONO: "+moneyText(r.pago))}${blank()}${blank()}</Row>`);
+          rows.push(`<Row>${label("Aplicación del abono (valor descontado)")}${amount(r.aInteres>0?"-"+moneyText(r.aInteres):moneyText(0))}${amount(r.aCapital>0?"-"+moneyText(r.aCapital):moneyText(0))}</Row>`);
+          rows.push(`<Row>${label("SALDOS DESPUÉS DEL ABONO")}${amount(moneyText(r.nuevoSaldoInteres),"Saldo")}${amount(moneyText(r.nuevoSaldoCapital),"Saldo")}</Row>`);
+          return rows.join("");
         }
-        const vals=[formatDate(r.desde),formatDate(r.hasta),String(r.dias),r.type,formatPercent(r.tasaMes),moneyText(r.interesPeriodo),moneyText(r.interesAcumulado),moneyText(r.saldoCapital),"—"];
+        const vals=[formatDate(r.desde),formatDate(r.hasta),String(r.dias),r.type,formatPercent(r.tasaMes),moneyText(r.interesPeriodo),moneyText(r.interesAcumulado),moneyText(r.saldoCapital)];
         return `<Row>${vals.map(v=>strCell(v,"Data")).join("")}</Row>`;
       }).join("");
-      const headers=["Desde","Hasta","Días","Tipo","Tasa mes","Interés período","Interés acumulado","Saldo capital","Detalle abono"];
-      const headerRow=`<Row ss:Height="30">${headers.map(v=>strCell(v,"Header")).join("")}</Row>`;
       const workbook=`<?xml version="1.0" encoding="UTF-8"?>
 <?mso-application progid="Excel.Sheet"?>
 <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" xmlns:html="http://www.w3.org/TR/REC-html40">
@@ -1503,15 +1515,15 @@ ${styles}
 ${configRows}
 </Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><FreezePanes/><FrozenNoSplit/><SplitHorizontal>6</SplitHorizontal><TopRowBottomPane>6</TopRowBottomPane><ActivePane>2</ActivePane></WorksheetOptions></Worksheet>
 <Worksheet ss:Name="Liquidacion"><Table>
-${[100,100,55,75,75,115,125,115,260].map(w=>`<Column ss:Width="${w}"/>`).join("")}
-<Row ss:Height="34"><Cell ss:MergeAcross="8" ss:StyleID="Title"><Data ss:Type="String">EXHODUS — Liquidador de Intereses</Data></Cell></Row>
-<Row><Cell ss:MergeAcross="8"><Data ss:Type="String">Correo: supensionplus@gmail.com</Data></Cell></Row>
-<Row><Cell ss:MergeAcross="8" ss:StyleID="Link" ss:HRef="${waUrl}"><Data ss:Type="String">WhatsApp: 311 771 5353 — ${waText}</Data></Cell></Row>
-<Row ss:Height="8"><Cell ss:MergeAcross="8"/></Row>
-<Row ss:Height="26"><Cell ss:MergeAcross="8" ss:StyleID="Section"><Data ss:Type="String">Liquidación de Intereses</Data></Cell></Row>
+${[88,88,45,66,66,100,105,100].map(w=>`<Column ss:Width="${w}"/>`).join("")}
+<Row ss:Height="34"><Cell ss:MergeAcross="7" ss:StyleID="Title"><Data ss:Type="String">EXHODUS — Liquidador de Intereses</Data></Cell></Row>
+<Row><Cell ss:MergeAcross="7"><Data ss:Type="String">Correo: supensionplus@gmail.com</Data></Cell></Row>
+<Row><Cell ss:MergeAcross="7" ss:StyleID="Link" ss:HRef="${waUrl}"><Data ss:Type="String">WhatsApp: 311 771 5353 — ${waText}</Data></Cell></Row>
+<Row ss:Height="8"><Cell ss:MergeAcross="7"/></Row>
+<Row ss:Height="26"><Cell ss:MergeAcross="7" ss:StyleID="Section"><Data ss:Type="String">Liquidación de Intereses</Data></Cell></Row>
 ${headerRow}
 ${detailRows}
-<Row ss:Height="8"><Cell ss:MergeAcross="8"/></Row>
+<Row ss:Height="8"><Cell ss:MergeAcross="7"/></Row>
 <Row><Cell ss:MergeAcross="4" ss:StyleID="Label"><Data ss:Type="String">Capital inicial</Data></Cell>${strCell(moneyText(d.capitalInicial),"Value")}</Row>
 <Row><Cell ss:MergeAcross="4" ss:StyleID="Label"><Data ss:Type="String">Total intereses de plazo</Data></Cell>${strCell(moneyText(d.totalInteresPlazo),"Value")}</Row>
 <Row><Cell ss:MergeAcross="4" ss:StyleID="Label"><Data ss:Type="String">Total intereses de mora</Data></Cell>${strCell(moneyText(d.totalInteresMora),"Value")}</Row>
