@@ -48,6 +48,18 @@
     #exhodus-module .ex-abonos-table .btn-del-abono { padding:7px 10px; }
     #exhodus-module .ex-empty-abonos { color:var(--ex-text-muted); padding:12px 2px; }
     body.ex-dark .ex-abonos-table input { background:#182432; color:#e5edf5; border-color:#344657; }
+    #exhodus-module .ex-abonos-table th:nth-child(1){width:14%}
+    #exhodus-module .ex-abonos-table th:nth-child(2){width:16%}
+    #exhodus-module .ex-abonos-table th:nth-child(3),
+    #exhodus-module .ex-abonos-table th:nth-child(4),
+    #exhodus-module .ex-abonos-table th:nth-child(5){width:15%}
+    #exhodus-module .ex-abonos-table th:nth-child(6),
+    #exhodus-module .ex-abonos-table th:nth-child(7){width:10%}
+    #exhodus-module .ex-abonos-table .abono-saldo-int,
+    #exhodus-module .ex-abonos-table .abono-saldo-cap,
+    #exhodus-module .ex-abonos-table .abono-saldo-total{background:var(--ex-primary-light);font-weight:700}
+    #exhodus-module .ex-abonos-table .btn-abono-total{padding:7px 10px}
+
 
 
     /* ==========================================================================
@@ -741,7 +753,7 @@
     <h2 class="ex-card-title"><span>3. Registro de Abonos / Pagos Parciales</span></h2>
     <div class="ex-table-wrap">
       <table class="ex-table ex-abonos-table">
-        <thead><tr><th style="width:42%">Fecha del pago</th><th>Valor del abono (COP)</th><th style="width:100px">Acción</th></tr></thead>
+        <thead><tr><th>Fecha</th><th>Vr. abono (COP)</th><th>Saldo int.</th><th>Saldo cap.</th><th>Saldo total</th><th style="width:90px">Pagar</th><th style="width:95px">Eliminar</th></tr></thead>
         <tbody id="abonos-container"></tbody>
       </table>
     </div>
@@ -1028,22 +1040,93 @@
     /* ========================================================================
        GESTIÓN DE ABONOS DINÁMICOS
        ======================================================================== */
-    function addAbonoRow(fechaVal = "", valorVal = "") {
+    function saldosAlCorte(dateValue) {
+      if (!dateValue || !lastLiquidationData || !Array.isArray(lastLiquidationData.rows)) return null;
+      const cutoff=parseDateStr(dateValue);
+      if (!cutoff) return null;
+      // Consulta el último saldo de la liquidación vigente que no supere la fecha seleccionada.
+      const rows=lastLiquidationData.rows;
+      let last=null;
+      for (const r of rows) {
+        const endDate=r.kind==="abono"?r.fecha:r.hasta;
+        if (compareDates(endDate,cutoff)<=0) last=r;
+        else break;
+      }
+      if (!last) return null;
+      if (last.kind==="abono") {
+        return {
+          interes: Math.max(0,last.nuevoSaldoInteres),
+          capital: Math.max(0,last.nuevoSaldoCapital)
+        };
+      }
+      return {
+        interes: Math.max(0,last.interesAcumulado),
+        capital: Math.max(0,last.saldoCapital)
+      };
+    }
+
+    function updateAbonoSaldo(row) {
+      const dateInput=row.querySelector(".abono-fecha");
+      const intInput=row.querySelector(".abono-saldo-int");
+      const capInput=row.querySelector(".abono-saldo-cap");
+      const totalInput=row.querySelector(".abono-saldo-total");
+      const saldos=saldosAlCorte(dateInput.value);
+      const dec=lastLiquidationData?.decimals ?? 0;
+      if (saldos===null) {
+        [intInput,capInput,totalInput].forEach(input=>{
+          input.value=formatMoney(0,dec);
+          input.dataset.raw="0";
+          input.title=lastLiquidationData
+            ? "No hay un saldo calculado para esta fecha. Recalcula la liquidación."
+            : "Primero genera una liquidación para consultar los saldos.";
+        });
+        row.dataset.saldoCorte="0";
+      } else {
+        const total=saldos.interes+saldos.capital;
+        intInput.value=formatMoney(saldos.interes,dec);
+        capInput.value=formatMoney(saldos.capital,dec);
+        totalInput.value=formatMoney(total,dec);
+        intInput.dataset.raw=String(saldos.interes);
+        capInput.dataset.raw=String(saldos.capital);
+        totalInput.dataset.raw=String(total);
+        [intInput,capInput,totalInput].forEach(input=>input.title="Saldo calculado al corte indicado");
+        row.dataset.saldoCorte=String(total);
+      }
+    }
+
+    function addAbonoRow(fechaVal = "", valorVal = "", permitirConsultaSaldo = true) {
       elAbonosEmpty.style.display = "none";
-      const row = document.createElement("tr");
-      row.className = "ex-abono-row";
-      row.innerHTML = `
-        <td><input type="date" class="abono-fecha" value="${String(fechaVal).replace(/"/g,"&quot;")}" aria-label="Fecha del pago"></td>
-        <td><input type="number" class="abono-valor" min="0" step="any" placeholder="Ej. 2000000" value="${String(valorVal).replace(/"/g,"&quot;")}" aria-label="Valor del abono en pesos"></td>
+      const row=document.createElement("tr");
+      row.className="ex-abono-row";
+      row.innerHTML=`
+        <td><input type="date" class="abono-fecha" value="${String(fechaVal).replace(/"/g,"&quot;")}" aria-label="Fecha del abono"></td>
+        <td><input type="number" class="abono-valor" min="0" step="any" placeholder="0" value="${String(valorVal).replace(/"/g,"&quot;")}" aria-label="Valor del abono"></td>
+        <td><input type="text" class="abono-saldo-int" value="0" readonly aria-label="Saldo de intereses"></td>
+        <td><input type="text" class="abono-saldo-cap" value="0" readonly aria-label="Saldo de capital"></td>
+        <td><input type="text" class="abono-saldo-total" value="0" readonly aria-label="Saldo total"></td>
+        <td><button type="button" class="ex-btn ex-btn-secondary btn-abono-total" title="Asignar el saldo total al valor del abono">Pagar</button></td>
         <td><button type="button" class="ex-btn ex-btn-danger btn-del-abono" title="Eliminar abono">Eliminar</button></td>
       `;
-      row.querySelector(".btn-del-abono").addEventListener("click", () => {
+      row.dataset.permitirConsultaSaldo = permitirConsultaSaldo ? "1" : "0";
+      const botonPagar = row.querySelector(".btn-abono-total");
+      if (!permitirConsultaSaldo) botonPagar.disabled = true;
+      row.querySelector(".abono-fecha").addEventListener("change",()=>{
+        if (row.dataset.permitirConsultaSaldo === "1") updateAbonoSaldo(row);
+      });
+      botonPagar.addEventListener("click",()=>{
+        if (row.dataset.permitirConsultaSaldo !== "1") return;
+        updateAbonoSaldo(row);
+        const saldo=Number(row.dataset.saldoCorte||0);
+        row.querySelector(".abono-valor").value=saldo>0?String(saldo):"0";
+      });
+      row.querySelector(".btn-del-abono").addEventListener("click",()=>{
         row.remove();
-        if (elAbonosContainer.querySelectorAll(".ex-abono-row").length === 0) {
-          elAbonosEmpty.style.display = "block";
-        }
+        if(elAbonosContainer.querySelectorAll(".ex-abono-row").length===0)elAbonosEmpty.style.display="block";
       });
       elAbonosContainer.appendChild(row);
+      // Solo el registro nuevo consulta y muestra saldos al seleccionar su fecha.
+      // Los abonos recuperados desde JSON conservan únicamente fecha y valor.
+      if(fechaVal && permitirConsultaSaldo) updateAbonoSaldo(row);
     }
 
     function getAbonos() {
@@ -1420,7 +1503,7 @@
           if (!abonos.length) elAbonosEmpty.style.display = "block";
           else {
             elAbonosEmpty.style.display = "none";
-            abonos.forEach(ab => addAbonoRow(ab.fecha || "", ab.valor || ""));
+            abonos.forEach(ab => addAbonoRow(ab.fecha || "", ab.valor || "", false));
           }
           elManualBox.classList.toggle("show", elModoTasas.value === "manual");
           const cap = parseFloat(elCapital.value);
