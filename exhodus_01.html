@@ -5,6 +5,45 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Exhodus — Liquidador de Intereses</title>
   <style>
+    body.ex-dark {
+      --ex-bg: #101923;
+      --ex-surface: #182432;
+      --ex-primary: #d9e8f5;
+      --ex-primary-light: #263d54;
+      --ex-accent: #4b91f0;
+      --ex-accent-hover: #347bd8;
+      --ex-border: #344657;
+      --ex-text: #e5edf5;
+      --ex-text-muted: #a8b7c6;
+      --ex-success-bg: #12372f;
+      --ex-success-border: #246b59;
+      --ex-success-text: #b8f0df;
+      --ex-warn-bg: #3a2d16;
+      --ex-warn-border: #80601f;
+      --ex-warn-text: #ffe3a3;
+      --ex-danger: #ff8585;
+      --ex-danger-bg: #3a2024;
+      color-scheme: dark;
+    }
+    body.ex-dark .ex-card,
+    body.ex-dark .ex-kpi,
+    body.ex-dark .ex-field input,
+    body.ex-dark .ex-field select,
+    body.ex-dark .ex-btn-secondary { background: var(--ex-surface); color: var(--ex-text); }
+    body.ex-dark .ex-card-title,
+    body.ex-dark .ex-summary-title { color: var(--ex-text); }
+    body.ex-dark .ex-report-meta,
+    body.ex-dark .ex-abono-row,
+    body.ex-dark .ex-manual-box,
+    body.ex-dark .ex-summary-title,
+    body.ex-dark .ex-summary-row.sub { background: #202f3e; color: var(--ex-text); }
+    body.ex-dark table.ex-table tbody tr:nth-child(even) { background: #1d2b39; }
+    body.ex-dark table.ex-table tbody td { border-color: #344657; }
+    body.ex-dark .ex-kpi.highlight,
+    body.ex-dark .ex-summary-row.total { background: #263d54; color: #fff; }
+    body.ex-dark .ex-header { box-shadow: none; }
+    body.ex-dark .ex-btn-secondary:hover { background: #2a3b4b; }
+
     /* ==========================================================================
        ESTILOS ENCAPSULADOS PARA MÓDULO DE DASHBOARD (#exhodus-module)
        Sin dependencias externas ni CDN — 100% autocontenido
@@ -576,6 +615,9 @@
     </div>
     <div class="ex-status-bar no-print">
       <span id="ex-rate-status" class="ex-badge">Cargando tasas Superfinanciera...</span>
+      <button type="button" id="btn-load-json" class="ex-btn ex-btn-header">Cargar informe JSON</button>
+      <input type="file" id="json-file-input" accept=".json,application/json" hidden>
+      <button type="button" id="btn-theme" class="ex-btn ex-btn-header" aria-pressed="false">Tema oscuro</button>
       <button type="button" id="btn-refresh-rates" class="ex-btn ex-btn-header">Actualizar Tasas</button>
     </div>
   </header>
@@ -649,6 +691,20 @@
       </div>
     </div>
 
+    <!-- Tasas manuales -->
+    <div id="manual-rates-box" class="ex-manual-box">
+      <div class="ex-grid">
+        <div class="ex-field">
+          <label for="tasa-plazo-manual">Tasa de Plazo Mensual (%)</label>
+          <input type="number" id="tasa-plazo-manual" min="0" step="0.001" placeholder="Ej. 1.50">
+        </div>
+        <div class="ex-field">
+          <label for="tasa-mora-manual">Tasa de Mora Mensual (%)</label>
+          <input type="number" id="tasa-mora-manual" min="0" step="0.001" placeholder="Ej. 2.50">
+        </div>
+      </div>
+    </div>
+
     <!-- Fechas simplificadas -->
     <div class="ex-grid" style="margin-top: 14px;">
       <div class="ex-field">
@@ -670,19 +726,7 @@
       </div>
     </div>
 
-    <!-- Tasas manuales -->
-    <div id="manual-rates-box" class="ex-manual-box">
-      <div class="ex-grid">
-        <div class="ex-field">
-          <label for="tasa-plazo-manual">Tasa de Plazo Mensual (%)</label>
-          <input type="number" id="tasa-plazo-manual" min="0" step="0.001" placeholder="Ej. 1.50">
-        </div>
-        <div class="ex-field">
-          <label for="tasa-mora-manual">Tasa de Mora Mensual (%)</label>
-          <input type="number" id="tasa-mora-manual" min="0" step="0.001" placeholder="Ej. 2.50">
-        </div>
-      </div>
-    </div>
+
   </section>
 
   <!-- SECCIÓN DINÁMICA DE ABONOS -->
@@ -736,6 +780,11 @@
 
     <!-- Cuadro de totalización final -->
     <div id="ex-summary-box" class="ex-summary-box"></div>
+
+    <div class="ex-actions no-print" style="justify-content:flex-end;">
+      <button type="button" id="btn-export-excel" class="ex-btn ex-btn-secondary">Exportar a Excel</button>
+      <button type="button" id="btn-save-json" class="ex-btn ex-btn-primary">Guardar liquidación JSON</button>
+    </div>
   </section>
 </div>
 
@@ -763,6 +812,7 @@
     let latestRateKey = null;
     let latestRateValue = 0;
     let usingFallback = false;
+    let lastLiquidationData = null;
 
     // Referencias DOM
     const elRateStatus = document.getElementById("ex-rate-status");
@@ -1181,6 +1231,7 @@
        RENDERIZADO DEL INFORME
        ======================================================================== */
     function renderReport(data) {
+      lastLiquidationData = data;
       const dec = data.decimals;
       const firmaNombre = document.getElementById("firma-nombre").value.trim() || "No especificado";
       const firmaNit = document.getElementById("firma-nit").value.trim() || "—";
@@ -1281,6 +1332,145 @@
     }
 
     /* ========================================================================
+       EXPORTACIÓN, RESPALDO JSON Y TEMA
+       ======================================================================== */
+    function getFormSnapshot() {
+      const ids = ["firma-nombre","firma-nit","cliente-nombre","cliente-nit","proceso-radicado",
+        "capital","decimales","base-dias","modo-tasas","fecha-plazo-desde","fecha-mora-desde",
+        "fecha-hasta","tasa-plazo-manual","tasa-mora-manual"];
+      const fields = {};
+      ids.forEach(id => fields[id] = document.getElementById(id).value);
+      fields.abonos = Array.from(elAbonosContainer.querySelectorAll(".ex-abono-row")).map(row => ({
+        fecha: row.querySelector(".abono-fecha").value,
+        valor: row.querySelector(".abono-valor").value
+      }));
+      return fields;
+    }
+
+    function downloadBlob(content, mime, filename) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function safeFileName(name) {
+      return (name || "liquidacion_exhodus").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "liquidacion_exhodus";
+    }
+
+    function saveLiquidationJSON() {
+      if (!lastLiquidationData) {
+        showAlert("Primero genera una liquidación para guardar el archivo JSON.", "info");
+        return;
+      }
+      const payload = {
+        app: "EXHODUS — Liquidador de Intereses",
+        schemaVersion: 1,
+        savedAt: new Date().toISOString(),
+        form: getFormSnapshot(),
+        report: lastLiquidationData
+      };
+      const filename = safeFileName(document.getElementById("cliente-nombre").value) + "_liquidacion_exhodus.json";
+      downloadBlob(JSON.stringify(payload, null, 2), "application/json;charset=utf-8", filename);
+      showAlert("Liquidación guardada en JSON correctamente.", "info");
+    }
+
+    function loadLiquidationJSON(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const payload = JSON.parse(reader.result);
+          if (!payload || payload.app !== "EXHODUS — Liquidador de Intereses" ||
+              !payload.form || !payload.report || !Array.isArray(payload.report.rows)) {
+            throw new Error("El archivo no corresponde a una liquidación EXHODUS válida.");
+          }
+          Object.entries(payload.form).forEach(([id, value]) => {
+            if (id === "abonos") return;
+            const el = document.getElementById(id);
+            if (el) el.value = value == null ? "" : value;
+          });
+          elAbonosContainer.querySelectorAll(".ex-abono-row").forEach(row => row.remove());
+          const abonos = Array.isArray(payload.form.abonos) ? payload.form.abonos : [];
+          if (!abonos.length) elAbonosEmpty.style.display = "block";
+          else {
+            elAbonosEmpty.style.display = "none";
+            abonos.forEach(ab => addAbonoRow(ab.fecha || "", ab.valor || ""));
+          }
+          elManualBox.classList.toggle("show", elModoTasas.value === "manual");
+          const cap = parseFloat(elCapital.value);
+          elCapitalPreview.textContent = isNaN(cap) ? "$0" : formatMoney(cap, 0);
+          renderReport(payload.report);
+          showAlert("Liquidación recuperada desde el archivo JSON.", "info");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } catch (err) {
+          showAlert("No se pudo cargar el JSON: " + err.message, "error");
+        }
+      };
+      reader.onerror = () => showAlert("No fue posible leer el archivo JSON.", "error");
+      reader.readAsText(file, "utf-8");
+    }
+
+    function exportExcel() {
+      if (!lastLiquidationData || !elResults.classList.contains("show")) {
+        showAlert("Primero genera una liquidación para exportar a Excel.", "info");
+        return;
+      }
+      const d = lastLiquidationData;
+      const esc = value => String(value == null ? "" : value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+      const cell = (value, cls="") => `<td class="${cls}">${esc(value)}</td>`;
+      const form = getFormSnapshot();
+      const settings = [
+        ["FIRMA LIQUIDADORA", form["firma-nombre"]],
+        ["NIT FIRMA", form["firma-nit"]],
+        ["CLIENTE / DEMANDADO", form["cliente-nombre"]],
+        ["NIT / CÉDULA CLIENTE", form["cliente-nit"]],
+        ["RADICADO / REFERENCIA", form["proceso-radicado"]],
+        ["CAPITAL INICIAL (COP)", d.capitalInicial],
+        ["DECIMALES MONEDA", d.decimals],
+        ["BASE DE DÍAS", d.baseDias === "real" ? "Calendario real" : "Comercial / Laboral (30 días)"],
+        ["ORIGEN DE TASAS", d.modoTasas === "manual" ? "Tasas Manuales / Pactadas" : "Tasas Superfinanciera"],
+        ["INTERESES DE PLAZO DESDE", form["fecha-plazo-desde"]],
+        ["INTERESES DE MORA DESDE", form["fecha-mora-desde"]],
+        ["LIQUIDAR INTERESES HASTA", form["fecha-hasta"]],
+        ["TASA PLAZO MENSUAL (%)", form["tasa-plazo-manual"]],
+        ["TASA MORA MENSUAL (%)", form["tasa-mora-manual"]],
+        ["TOTAL INTERÉS PLAZO", d.totalInteresPlazo],
+        ["TOTAL INTERÉS MORA", d.totalInteresMora],
+        ["TOTAL ABONOS", d.totalAbonos],
+        ["ABONOS A INTERESES", d.totalAbonoInteres],
+        ["ABONOS A CAPITAL", d.totalAbonoCapital],
+        ["SALDO INTERESES", d.saldoInteresFinal],
+        ["SALDO CAPITAL", d.saldoCapitalFinal],
+        ["GRAN TOTAL A PAGAR", d.saldoCapitalFinal + d.saldoInteresFinal]
+      ];
+      let html = `<html><head><meta charset="utf-8"></head><body><h1>EXHODUS — Liquidador de Intereses</h1><h2>Configuración y datos de la liquidación</h2><table border="1"><thead><tr><th>Concepto</th><th>Valor</th></tr></thead><tbody>`;
+      html += settings.map(r => `<tr>${cell(r[0])}${cell(r[1])}</tr>`).join("");
+      html += `</tbody></table><br><h2>Informe cronológico de liquidación</h2><table border="1"><thead><tr><th>Desde</th><th>Hasta</th><th>Días</th><th>Tipo</th><th>Tasa mes</th><th>Interés período</th><th>Interés acumulado</th><th>Saldo capital</th><th>Detalle abono</th></tr></thead><tbody>`;
+      d.rows.forEach(r => {
+        if (r.kind === "abono") {
+          html += `<tr style="background:#e8f7ef">${cell(formatDate(r.fecha))}${cell(formatDate(r.fecha))}${cell("0")}${cell("ABONO")}${cell("")}${cell("")}${cell(r.nuevoSaldoInteres)}${cell(r.nuevoSaldoCapital)}${cell("Pago: "+r.pago+" | A intereses: "+r.aInteres+" | A capital: "+r.aCapital)}</tr>`;
+        } else {
+          html += `<tr>${cell(formatDate(r.desde))}${cell(formatDate(r.hasta))}${cell(r.dias)}${cell(r.type)}${cell(formatPercent(r.tasaMes))}${cell(r.interesPeriodo)}${cell(r.interesAcumulado)}${cell(r.saldoCapital)}${cell("")}</tr>`;
+        }
+      });
+      html += `</tbody></table><p>Archivo generado por EXHODUS el ${esc(new Date().toLocaleString("es-CO"))}.</p></body></html>`;
+      const filename = safeFileName(form["cliente-nombre"]) + "_liquidacion_exhodus.xls";
+      downloadBlob("\\ufeff" + html, "application/vnd.ms-excel;charset=utf-8", filename);
+      showAlert("Informe exportado en formato compatible con Excel.", "info");
+    }
+
+    function applyTheme(dark) {
+      document.body.classList.toggle("ex-dark", dark);
+      const btn = document.getElementById("btn-theme");
+      btn.textContent = dark ? "Tema claro" : "Tema oscuro";
+      btn.setAttribute("aria-pressed", String(dark));
+      try { localStorage.setItem("exhodus_theme", dark ? "dark" : "light"); } catch (_) {}
+    }
+
+    /* ========================================================================
        EVENTOS DE INTERFAZ
        ======================================================================== */
     elCapital.addEventListener("input", () => {
@@ -1323,6 +1513,21 @@
       elResults.classList.remove("show");
       showAlert("");
     });
+
+    document.getElementById("btn-save-json").addEventListener("click", saveLiquidationJSON);
+    document.getElementById("btn-export-excel").addEventListener("click", exportExcel);
+    document.getElementById("btn-load-json").addEventListener("click", () => document.getElementById("json-file-input").click());
+    document.getElementById("json-file-input").addEventListener("change", event => {
+      const file = event.target.files && event.target.files[0];
+      if (file) loadLiquidationJSON(file);
+      event.target.value = "";
+    });
+    document.getElementById("btn-theme").addEventListener("click", () => {
+      applyTheme(!document.body.classList.contains("ex-dark"));
+    });
+    let savedTheme = "light";
+    try { savedTheme = localStorage.getItem("exhodus_theme") || "light"; } catch (_) {}
+    applyTheme(savedTheme === "dark");
 
     // Inicialización automática
     loadRates();
