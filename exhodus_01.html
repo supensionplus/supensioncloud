@@ -703,7 +703,73 @@
 </head>
 <body>
 
-<div id="exhodus-module">
+<style>
+  #ex-auth-shell{min-height:100vh;background:linear-gradient(135deg,#eef3f8,#f7f9fc);font-family:Arial,sans-serif;color:#183047}
+  #ex-auth-shell *{box-sizing:border-box}
+  .ex-public-nav{height:76px;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(20px,5vw,72px);background:#fff;border-bottom:1px solid #e4eaf0}
+  .ex-public-logo{font-size:22px;font-weight:800;letter-spacing:.4px;color:#16344d}
+  .ex-public-nav button,.ex-primary-btn{border:0;border-radius:9px;background:#173b59;color:white;padding:12px 22px;font-weight:700;cursor:pointer}
+  .ex-public-hero{max-width:1120px;margin:0 auto;padding:90px 28px 70px;display:grid;grid-template-columns:1.15fr .85fr;gap:55px;align-items:center}
+  .ex-public-hero h1{font-size:clamp(36px,5vw,58px);line-height:1.08;margin:0 0 20px;color:#173b59}
+  .ex-public-hero p{font-size:18px;line-height:1.7;color:#536779;margin:0 0 28px}
+  .ex-public-panel{background:white;border:1px solid #e1e8ef;border-radius:20px;padding:30px;box-shadow:0 18px 50px #173b5912}
+  .ex-public-panel h2{margin:0 0 18px;color:#173b59}
+  .ex-feature{padding:12px 0;border-bottom:1px solid #edf1f5;color:#40596d}
+  .ex-feature:last-child{border:0}
+  #ex-login-view{display:none;max-width:440px;margin:65px auto;padding:0 18px}
+  .ex-login-card{background:#fff;border:1px solid #e1e8ef;border-radius:16px;padding:30px;box-shadow:0 18px 50px #173b5912}
+  .ex-login-card h2{margin-top:0;color:#173b59}
+  .ex-login-card label{display:block;font-size:13px;font-weight:700;margin:16px 0 6px}
+  .ex-login-card input{width:100%;padding:12px;border:1px solid #ccd7e1;border-radius:8px;font-size:15px}
+  #ex-login-error{color:#b42318;font-size:13px;min-height:20px;margin:12px 0}
+  #ex-app-toolbar{display:none;background:#173b59;color:white;padding:10px 22px;align-items:center;justify-content:flex-end;gap:10px}
+  #ex-app-toolbar button,#ex-app-toolbar a{border:1px solid #ffffff66;color:white;background:#ffffff18;border-radius:7px;padding:9px 13px;text-decoration:none;font-weight:700;cursor:pointer}
+  @media(max-width:760px){.ex-public-hero{grid-template-columns:1fr;padding-top:55px}.ex-public-panel{padding:22px}.ex-public-nav{padding:0 18px}}
+</style>
+
+<div id="ex-auth-shell">
+  <nav class="ex-public-nav">
+    <div class="ex-public-logo">EXHODUS</div>
+    <button type="button" id="ex-open-login">Inicio de sesión</button>
+  </nav>
+  <main id="ex-welcome-view" class="ex-public-hero">
+    <section>
+      <div style="font-weight:700;color:#27816f;margin-bottom:14px">LIQUIDACIÓN DE INTERESES</div>
+      <h1>Liquida intereses con claridad y control.</h1>
+      <p>EXHODUS es una herramienta para elaborar liquidaciones cronológicas de intereses de plazo y mora, registrar abonos y consultar los saldos resultantes en un solo lugar.</p>
+      <button class="ex-primary-btn" type="button" id="ex-open-login-hero">Ingresar a EXHODUS</button>
+    </section>
+    <aside class="ex-public-panel">
+      <h2>¿Qué puedes hacer?</h2>
+      <div class="ex-feature">✓ Liquidar intereses de plazo y de mora</div>
+      <div class="ex-feature">✓ Registrar abonos y pagos parciales</div>
+      <div class="ex-feature">✓ Consultar saldos e historial de liquidación</div>
+      <div class="ex-feature">✓ Exportar informes y guardar información</div>
+    </aside>
+  </main>
+  <section id="ex-login-view">
+    <div class="ex-login-card">
+      <h2>Iniciar sesión</h2>
+      <p style="color:#647789;font-size:14px">Ingresa con las credenciales asignadas.</p>
+      <form id="ex-login-form">
+        <label for="ex-login-user">Usuario</label>
+        <input id="ex-login-user" autocomplete="username" required>
+        <label for="ex-login-pass">Contraseña</label>
+        <input id="ex-login-pass" type="password" autocomplete="current-password" required>
+        <div id="ex-login-error" role="alert"></div>
+        <button class="ex-primary-btn" type="submit" style="width:100%">Ingresar</button>
+        <button type="button" id="ex-back-home" style="width:100%;margin-top:10px;padding:11px;border:1px solid #d7e0e8;background:white;border-radius:8px;cursor:pointer">Volver</button>
+      </form>
+    </div>
+  </section>
+</div>
+<div id="ex-app-toolbar">
+  <span id="ex-role-label" style="margin-right:auto;font-size:13px"></span>
+  <a id="ex-admin-sheets" href="https://docs.google.com/spreadsheets/d/1dDmvaabiN6jCk5h5QwT46MjJftlNCHJv9M5Bu0hCZZI/edit?usp=sharing" target="_blank" rel="noopener" style="display:none" title="Abrir la pestaña Users de Google Sheets">Base de usuarios</a>
+  <button type="button" id="ex-logout">Salir</button>
+</div>
+
+<div id="exhodus-module" style="display:none">
   <!-- ENCABEZADO -->
   <header class="ex-header">
     <div class="ex-brand">
@@ -1809,5 +1875,83 @@ ${detailRows}
     loadRates();
   })();
 </script>
+
+<script>
+(function(){
+  "use strict";
+  // Pega aquí la URL de implementación de tu Google Apps Script (terminada en /exec).
+  const USERS_CSV_URL = "https://docs.google.com/spreadsheets/d/1dDmvaabiN6jCk5h5QwT46MjJftlNCHJv9M5Bu0hCZZI/gviz/tq?tqx=out:csv&sheet=Users";
+  const $ = id => document.getElementById(id);
+  const shell=$("ex-auth-shell"), welcome=$("ex-welcome-view"), login=$("ex-login-view");
+  const module=$("exhodus-module"), toolbar=$("ex-app-toolbar");
+  function showLogin(){welcome.style.display="none";login.style.display="block";$("ex-login-error").textContent="";$("ex-login-user").focus();}
+  function showHome(){login.style.display="none";welcome.style.display="grid";}
+  $("ex-open-login").addEventListener("click",showLogin);
+  $("ex-open-login-hero").addEventListener("click",showLogin);
+  $("ex-back-home").addEventListener("click",showHome);
+  function parseCSV(text){
+    const rows=[]; let row=[], cell="", quoted=false;
+    for(let i=0;i<text.length;i++){
+      const ch=text[i], next=text[i+1];
+      if(ch === '"' && quoted && next === '"'){cell+='"';i++;}
+      else if(ch === '"'){quoted=!quoted;}
+      else if(ch === ',' && !quoted){row.push(cell);cell="";}
+      else if((ch === "\\n" || ch === "\\r") && !quoted){
+        if(ch==="\\r" && next==="\\n") i++;
+        row.push(cell); if(row.some(v=>v.trim()!=="")) rows.push(row);
+        row=[];cell="";
+      } else cell+=ch;
+    }
+    row.push(cell); if(row.some(v=>v.trim()!=="")) rows.push(row);
+    return rows;
+  }
+  function expiryDate(value){
+    const v=String(value||"").trim();
+    if(!v) return null;
+    let m=v.match(/^(\\d{1,2})[\\/-](\\d{1,2})[\\/-](\\d{4})$/);
+    if(m) return new Date(Number(m[3]),Number(m[2])-1,Number(m[1]),23,59,59,999);
+    m=v.match(/^(\\d{4})-(\\d{2})-(\\d{2})/);
+    if(m) return new Date(Number(m[1]),Number(m[2])-1,Number(m[3]),23,59,59,999);
+    const d=new Date(v); if(isNaN(d.getTime())) return null;
+    d.setHours(23,59,59,999); return d;
+  }
+  async function validateUser(username,password){
+    let response;
+    try { response=await fetch(USERS_CSV_URL,{cache:"no-store"}); }
+    catch(e){ throw new Error("No se pudo consultar Google Sheets. Verifica que la hoja esté publicada para lectura y que haya conexión a internet."); }
+    if(!response.ok) throw new Error("Google Sheets no permitió consultar la pestaña Users. Revisa el acceso público.");
+    const rows=parseCSV(await response.text());
+    if(rows.length<2) throw new Error("La pestaña Users está vacía o no se pudo leer.");
+    const data=rows.slice(1).find(r=>String(r[0]||"").trim().toLowerCase()===username.toLowerCase() && String(r[1]||"")===password);
+    if(!data) throw new Error("Usuario o contraseña incorrectos.");
+    const expires=expiryDate(data[3]);
+    if(!expires) throw new Error("Este usuario no tiene una fecha de vencimiento válida.");
+    if(new Date()>expires) throw new Error("El acceso de este usuario está vencido.");
+    return {ok:true,role:String(data[2]||"").trim().toUpperCase()==="A"?"admin":"user"};
+  }
+  $("ex-login-form").addEventListener("submit",async function(ev){
+    ev.preventDefault();
+    const btn=this.querySelector('button[type="submit"]');
+    btn.disabled=true;btn.textContent="Validando...";
+    $("ex-login-error").textContent="";
+    try{
+      const data=await validateUser($("ex-login-user").value.trim(),$("ex-login-pass").value);
+      // No se conserva usuario, contraseña ni token en localStorage.
+      $("ex-role-label").textContent=data.role==="admin"?"Sesión: Administrador":"Sesión: Usuario";
+      $("ex-admin-sheets").style.display=data.role==="admin"?"inline-block":"none";
+      shell.style.display="none";module.style.display="block";toolbar.style.display="flex";
+      $("ex-login-pass").value="";
+      window.scrollTo(0,0);
+    }catch(err){$("ex-login-error").textContent=err.message||"No fue posible iniciar sesión.";}
+    finally{btn.disabled=false;btn.textContent="Ingresar";}
+  });
+  $("ex-logout").addEventListener("click",function(){
+    module.style.display="none";toolbar.style.display="none";shell.style.display="block";
+    $("ex-login-user").value="";$("ex-login-pass").value="";
+    $("ex-admin-sheets").style.display="none";showHome();window.scrollTo(0,0);
+  });
+})();
+</script>
+
 </body>
 </html>
