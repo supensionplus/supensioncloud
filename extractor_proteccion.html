@@ -138,6 +138,17 @@
       for(const row of rows)row.items.sort((a,b)=>a.x-b.x);
       return rows;
     }
+    function groupOCRWords(words,pageHeight,scale){
+      const rows=[];
+      for(const word of words.filter(entry=>entry.text?.trim()&&(entry.confidence??0)>=20)){
+        const center=(word.bbox.y0+word.bbox.y1)/2;
+        let row=rows.find(candidate=>Math.abs(candidate.center-center)<Math.max(7,(word.bbox.y1-word.bbox.y0)*0.55));
+        if(!row){row={center,items:[]};rows.push(row);}
+        row.items.push({x:word.bbox.x0/scale,s:word.text.trim()});
+      }
+      for(const row of rows){row.y=(pageHeight-row.center)/scale;row.items.sort((a,b)=>a.x-b.x);}
+      return rows.sort((a,b)=>b.y-a.y);
+    }
     function rowText(row){return row.items.map(item=>item.s).join(' ').replace(/\s+/g,' ').trim();}
     function monthItem(row){return row.items.find(item=>/^(19|20)\d{2}[/-](0[1-9]|1[0-2])$/.test(item.s));}
     function numericSalary(row,anchor){
@@ -169,13 +180,31 @@
     }
     function getIdentity(pages){
       const first=[...(pages[0]||[])].sort((a,b)=>b.y-a.y);let name='',identification='',issued='';
-      for(const row of first){
+      for(let index=0;index<first.length;index++){
+        const row=first[index];
         const text=rowText(row);
         if(!name){const found=text.match(/Nombre del afiliado:\s*(.+?)(?:\s*\|\s*Identificaci[oó]n:|$)/i);if(found)name=found[1].trim();}
         if(!identification){const found=text.match(/Identificaci[oó]n:\s*(.+)$/i);if(found)identification=found[1].trim();}
-        if(!issued){const found=text.match(/Fecha de generaci[oó]n:\s*(\d{2}\/\d{2}\/\d{4})/i);if(found)issued=found[1];}
+        if(!issued){const found=text.match(/Fecha de generaci[oó]n:\s*(\d{1,2}\/\d{1,2}\/\d{4}|\d{1,2}\s+de\s+[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+\s+de\s+\d{4})/i);if(found)issued=normalizeIssuedDate(found[1]);}
+        if(!name&&normalize(text).includes('NOMBRE DEL AFILIADO'))name=nearbyText(first,index,'name');
+        if(!identification&&normalize(text)==='IDENTIFICACION')identification=nearbyText(first,index,'id');
       }
       return {name,identification,issued};
+    }
+    function nearbyText(rows,index,kind){
+      for(let distance=1;distance<=2;distance++){
+        const row=rows[index-distance];if(!row)continue;
+        const value=rowText(row).replace(/^CC\s*/i,'').trim();
+        if(kind==='id'&&/[\d]{6,}/.test(value))return value;
+        if(kind==='name'&&/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/.test(value)&&!/^HISTORIA LABORAL$/i.test(value)&&!/^PROTECCION$/i.test(value))return value;
+      }
+      return '';
+    }
+    function normalizeIssuedDate(value){
+      const numeric=String(value).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(numeric)return `${numeric[1].padStart(2,'0')}/${numeric[2].padStart(2,'0')}/${numeric[3]}`;
+      const match=String(value).match(/^(\d{1,2})\s+de\s+([A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)\s+de\s+(\d{4})$/i);if(!match)return value;
+      const months={enero:'01',febrero:'02',marzo:'03',abril:'04',mayo:'05',junio:'06',julio:'07',agosto:'08',septiembre:'09',setiembre:'09',octubre:'10',noviembre:'11',diciembre:'12'};
+      return `${match[1].padStart(2,'0')}/${months[normalize(match[2]).toLowerCase()]||'01'}/${match[3]}`;
     }
     function decimalFromRows(rows,startIndex,markerX=null,maxRows=7){
       for(let i=startIndex+1;i<Math.min(rows.length,startIndex+maxRows+1);i++){
@@ -195,17 +224,30 @@
       const rows=[...(pages[0]||[])].sort((a,b)=>b.y-a.y),fields={other:'',protection:'',total:''};
       for(let i=0;i<rows.length;i++){
         const windowText=normalize(rows.slice(i,i+3).map(rowText).join(' '));
+        const labelText=normalize(rowText(rows[i]));
         const otherLabel=rows[i].items.find(item=>normalize(item.s).includes('SEMANAS OTRO'));
         const protectionLabel=rows[i].items.find(item=>normalize(item.s).includes('SEMANAS PROTECCION'));
         if(!fields.other&&otherLabel&&windowText.includes('SEMANAS OTRO REGIMEN'))fields.other=decimalFromRows(rows,i,otherLabel.x);
         if(!fields.protection&&protectionLabel&&windowText.includes('SEMANAS PROTECCION'))fields.protection=decimalFromRows(rows,i,protectionLabel.x);
+        if(!fields.other&&labelText.includes('SEMANAS OTROS FONDOS DE PENSION'))fields.other=decimalNearLabel(rows,i);
+        if(!fields.protection&&(labelText.includes('SALDO PROTECCION')||labelText.includes('SEMANAS EN PROTECCION')))fields.protection=decimalNearLabel(rows,i);
         const totalMatch=rowText(rows[i]).match(/Total\s+Semanas\s+cotizadas:\s*([\d.,]+)/i);
         if(totalMatch)fields.total=normalizeDecimal(totalMatch[1]);
         const totalLabel=rows[i].items.find(item=>normalize(item.s).includes('TOTAL SEMANAS'));
         if(!fields.total&&totalLabel&&windowText.includes('TOTAL SEMANAS COTIZADAS'))fields.total=decimalFromRows(rows,i,totalLabel.x);
+        if(!fields.total&&labelText.includes('TOTAL SEMANAS COTIZADAS'))fields.total=decimalNearLabel(rows,i);
       }
       if(!fields.total&&fields.other&&fields.protection)fields.total=(Number(fields.other)+Number(fields.protection)).toFixed(2);
       return fields;
+    }
+    function decimalNearLabel(rows,index){
+      for(let distance=1;distance<=3;distance++){
+        const row=rows[index-distance];if(!row)continue;
+        const candidate=row.items.find(item=>/^\d{1,4}(?:[.,]\d{3})*[.,]\d{2}$/.test(item.s));
+        if(candidate)return normalizeDecimal(candidate.s);
+      }
+      const sameRow=rows[index]?.items.find(item=>/^\d{1,4}(?:[.,]\d{3})*[.,]\d{2}$/.test(item.s));
+      return sameRow?normalizeDecimal(sameRow.s):'';
     }
     function contributionRange(pages){
       for(const page of pages)for(const row of [...page].sort((a,b)=>b.y-a.y)){
@@ -306,6 +348,28 @@
       finally{downloadButton.disabled=false;}
     }
     async function isPdf(file){if(file.type.toLowerCase().includes('pdf'))return true;return new TextDecoder().decode(await file.slice(0,1024).arrayBuffer()).includes('%PDF-');}
+    async function readScannedPages(pdf,neededPages){
+      setStatus('Esta impresión está escaneada. Preparando lectura OCR en el navegador…');
+      const OCR_VERSION='7.0.0',OCR_CDN=`https://cdn.jsdelivr.net/npm/tesseract.js@${OCR_VERSION}/dist`;
+      const {createWorker}=await import(`${OCR_CDN}/tesseract.esm.min.js`);
+      const worker=await createWorker('spa+eng',1,{logger:message=>{
+        if(message.status==='loading language traineddata')setStatus('Descargando los datos de lectura en español e inglés…');
+        else if(message.status==='recognizing text')setStatus(`Leyendo la impresión escaneada: ${Math.round((message.progress||0)*100)}%`);
+      }});
+      const pages=[];
+      try{
+        for(let n=1;n<=pdf.numPages;n++){
+          if(!neededPages[n-1]){pages.push(null);continue;}
+          const page=await pdf.getPage(n),scale=1.8,viewport=page.getViewport({scale}),canvas=document.createElement('canvas');
+          canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+          await page.render({canvasContext:canvas.getContext('2d',{willReadFrequently:true}),viewport}).promise;
+          const recognized=await worker.recognize(canvas);
+          pages.push(groupOCRWords(recognized.data.words||[],canvas.height,scale));
+          canvas.width=canvas.height=0;
+        }
+      }finally{await worker.terminate();}
+      return pages;
+    }
     async function extract(file){
       results.classList.remove('show');outputs={client:null,periods:null};activeFile=null;overlapBox.classList.remove('show');
       if(!file||!(await isPdf(file))){setStatus('El archivo seleccionado no parece ser un PDF válido.','error');return;}
@@ -316,6 +380,11 @@
         task.onPassword=(updatePassword,reason)=>{const bad=reason===(pdfjs.PasswordResponses?.INCORRECT_PASSWORD??2);const password=window.prompt(bad?'La contraseña no es correcta. Inténtalo otra vez:':'Este PDF está protegido. Escribe la contraseña para continuar:');if(password===null){setStatus('Lectura cancelada.');task.destroy();return;}updatePassword(password);};
         const pdf=await task.promise,pages=[];
         for(let n=1;n<=pdf.numPages;n++)pages.push(groupRows((await(await pdf.getPage(n)).getTextContent()).items));
+        const scanned=pages.some(page=>page.length===0);
+        if(scanned){
+          const scannedPages=await readScannedPages(pdf,pages.map(page=>page.length===0));
+          for(let index=0;index<pages.length;index++)if(scannedPages[index])pages[index]=scannedPages[index];
+        }
         const pageOneText=normalize((pages[0]||[]).flatMap(row=>row.items.map(item=>item.s)).join(' '));
         const allText=normalize(pages.flatMap(page=>page.flatMap(row=>row.items.map(item=>item.s))).join(' '));
         const protectionIdentified=pageOneText.includes('PROTECCION')&&allText.includes('HISTORIA LABORAL')&&(
@@ -339,7 +408,7 @@
         weekDifferenceBox.textContent=difference===null?'No disponible':difference>0?`+${fmtWeeks(difference)}`:fmtWeeks(difference);
         showOverlaps(suggestions);results.classList.add('show');
         const overlapMessage=suggestions.length?`Encontré ${fmtWeeks(suggestions.reduce((sum,item)=>sum+item.weeks,0))} semanas simultáneas sugeridas para revisar.`:'No encontré meses con excedentes simultáneos.';
-        setStatus(`Extracción terminada. ${overlapMessage}${zeroDays?` Se omitieron ${zeroDays} periodos con cero días cotizados.`:''}`,'success');
+        setStatus(`Extracción terminada${scanned?' mediante lectura OCR':''}. ${overlapMessage}${zeroDays?` Se omitieron ${zeroDays} periodos con cero días cotizados.`:''}`,'success');
       }catch(error){if(statusBox.textContent==='Lectura cancelada.')return;console.error(error);setStatus(error.message||'No se pudo leer el PDF.','error');}
     }
     input.addEventListener('change',event=>{const file=event.target.files?.[0];input.value='';if(file)extract(file);});
