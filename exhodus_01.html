@@ -244,10 +244,39 @@
       gap: 16px;
     }
 
-    .ex-field-full { grid-column: 1 / -1; width:50%; max-width:50%; }
-    .ex-field-full textarea { width:100%; min-height:64px; resize:vertical; box-sizing:border-box; }
+    .ex-field-full {
+      grid-column: 2 / span 2;
+      width: 100%;
+      max-width: none;
+      justify-self: stretch;
+    }
+    .ex-field-full textarea {
+      display: block;
+      width: 100%;
+      min-height: 58px;
+      padding: 9px 11px;
+      border: 1px solid var(--ex-border);
+      border-radius: 7px;
+      box-sizing: border-box;
+      font: inherit;
+      font-size: 0.92rem;
+      line-height: 1.4;
+      color: var(--ex-text);
+      background: #ffffff;
+      resize: vertical;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .ex-field-full textarea:focus {
+      outline: none;
+      border-color: var(--ex-accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+    body.ex-dark .ex-field-full textarea {
+      background: var(--ex-surface);
+      color: var(--ex-text);
+    }
     @media (max-width: 700px) {
-      .ex-field-full { width:100%; max-width:100%; }
+      .ex-field-full { grid-column: 1 / -1; }
     }
     .ex-field {
       display: flex;
