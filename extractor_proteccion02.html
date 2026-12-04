@@ -408,9 +408,8 @@
           const scannedPages=await readScannedPages(pdf,pages.map(page=>page.length===0));
           for(let index=0;index<pages.length;index++)if(scannedPages[index])pages[index]=scannedPages[index];
         }
-        const pageOneText=normalize((pages[0]||[]).flatMap(row=>row.items.map(item=>item.s)).join(' '));
         const allText=normalize(pages.flatMap(page=>page.flatMap(row=>row.items.map(item=>item.s))).join(' '));
-        const protectionIdentified=pageOneText.includes('PROTECCION')&&allText.includes('HISTORIA LABORAL')&&(
+        const protectionIdentified=allText.includes('PROTECCION')&&allText.includes('HISTORIA LABORAL')&&(
           allText.includes('INGRESO BASE COTIZACION')||allText.includes('DIAS COTIZADOS')||allText.includes('SEMANAS PROTECCION')
         );
         if(!protectionIdentified)throw new Error('Este archivo no corresponde a una historia laboral de Protección. Verifica el fondo que emitió el PDF y selecciona la historia laboral de Protección.');
