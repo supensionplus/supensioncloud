@@ -615,6 +615,7 @@
     </div>
     <div class="ex-status-bar no-print">
       <span id="ex-rate-status" class="ex-badge">Cargando tasas Superfinanciera...</span>
+      <button type="button" id="btn-nueva-top" class="ex-btn ex-btn-header">Nueva Liquidación</button>
       <button type="button" id="btn-load-json" class="ex-btn ex-btn-header">Cargar informe JSON</button>
       <input type="file" id="json-file-input" accept=".json,application/json" hidden>
       <button type="button" id="btn-theme" class="ex-btn ex-btn-header" aria-pressed="false">Tema oscuro</button>
@@ -668,8 +669,8 @@
       <div class="ex-field">
         <label for="decimales">Decimales en Moneda</label>
         <select id="decimales">
-          <option value="0">0 decimales (ej. $10.000)</option>
-          <option value="2" selected>2 decimales (ej. $10.000,00)</option>
+          <option value="0" selected>0 decimales (ej. $10.000)</option>
+          <option value="2">2 decimales (ej. $10.000,00)</option>
           <option value="3">3 decimales (ej. $10.000,000)</option>
         </select>
       </div>
@@ -677,8 +678,8 @@
       <div class="ex-field">
         <label for="base-dias">Base de Días</label>
         <select id="base-dias">
-          <option value="real" selected>Calendario real (28/29/30/31 días)</option>
-          <option value="comercial">Comercial / Laboral (30 días)</option>
+          <option value="real">Calendario real (28/29/30/31 días)</option>
+          <option value="comercial" selected>Comercial / Laboral (30 días)</option>
         </select>
       </div>
 
@@ -709,19 +710,19 @@
     <div class="ex-grid" style="margin-top: 14px;">
       <div class="ex-field">
         <label for="fecha-plazo-desde">Intereses de Plazo desde (Opcional)</label>
-        <input type="date" id="fecha-plazo-desde" value="2023-01-01">
+        <input type="date" id="fecha-plazo-desde" placeholder="dd/mm/aaaa">
         <span class="ex-hint">Déjalo vacío si solo liquidas mora.</span>
       </div>
 
       <div class="ex-field">
         <label for="fecha-mora-desde">Intereses de Mora desde</label>
-        <input type="date" id="fecha-mora-desde" value="2024-01-01">
+        <input type="date" id="fecha-mora-desde" placeholder="dd/mm/aaaa">
         <span class="ex-hint">El plazo termina el día anterior a esta fecha.</span>
       </div>
 
       <div class="ex-field">
         <label for="fecha-hasta">Liquidar Intereses hasta</label>
-        <input type="date" id="fecha-hasta" value="2026-11-30">
+        <input type="date" id="fecha-hasta">
         <span class="ex-hint">Fecha de corte final de la liquidación.</span>
       </div>
     </div>
@@ -780,6 +781,9 @@
 
     <!-- Cuadro de totalización final -->
     <div id="ex-summary-box" class="ex-summary-box"></div>
+    <div class="ex-actions no-print" style="justify-content:flex-end; margin-top:16px;">
+      <button type="button" id="btn-nueva-bottom" class="ex-btn ex-btn-secondary">Nueva Liquidación</button>
+    </div>
 
     <div class="ex-actions no-print" style="justify-content:flex-end;">
       <button type="button" id="btn-export-excel" class="ex-btn ex-btn-secondary">Exportar a Excel</button>
@@ -869,6 +873,10 @@
       const dd = String(dt.d).padStart(2, "0");
       const mm = String(dt.m).padStart(2, "0");
       return `${dt.y}-${mm}-${dd}`;
+    }
+    function todayInputDate() {
+      const now=new Date();
+      return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
     }
 
     /* ========================================================================
@@ -1361,7 +1369,20 @@
         .replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "liquidacion_exhodus";
     }
 
+    function requireClientName(actionLabel) {
+      const input = document.getElementById("cliente-nombre");
+      const name = (input.value || "").trim();
+      if (!name) {
+        showAlert(`Para ${actionLabel}, debes ingresar el Nombre del Cliente / Demandado. Este campo es obligatorio.`, "error");
+        input.setCustomValidity("Ingresa el nombre del cliente para continuar.");
+        input.reportValidity(); input.focus(); return null;
+      }
+      input.setCustomValidity(""); return name;
+    }
+
     function saveLiquidationJSON() {
+      const clientName = requireClientName("guardar la liquidación en JSON");
+      if (!clientName) return;
       if (!lastLiquidationData) {
         showAlert("Primero genera una liquidación para guardar el archivo JSON.", "info");
         return;
@@ -1373,7 +1394,7 @@
         form: getFormSnapshot(),
         report: lastLiquidationData
       };
-      const filename = safeFileName(document.getElementById("cliente-nombre").value) + "_liquidacion_exhodus.json";
+      const filename = safeFileName(clientName) + "_liquidacion_exhodus.json";
       downloadBlob(JSON.stringify(payload, null, 2), "application/json;charset=utf-8", filename);
       showAlert("Liquidación guardada en JSON correctamente.", "info");
     }
@@ -1414,79 +1435,70 @@
     }
 
     function exportExcel() {
+      const clientName = requireClientName("exportar a Excel");
+      if (!clientName) return;
       if (!lastLiquidationData || !elResults.classList.contains("show")) {
-        showAlert("Primero genera una liquidación para exportar a Excel.", "info");
-        return;
+        showAlert("Primero genera una liquidación para exportar a Excel.", "info"); return;
       }
-      const d = lastLiquidationData;
-      const form = getFormSnapshot();
-      const esc = value => String(value == null ? "" : value)
-        .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-      // Forzar las celdas a texto y exportar los importes YA formateados por EXHODUS.
-      // Así Excel no reinterpreta el punto decimal como separador de miles en configuración regional colombiana.
-      const cell = (value, cls="") => `<td class="${cls}" style="mso-number-format:'\\@';">${esc(value)}</td>`;
-      const moneyText = value => formatMoney(Number(value) || 0, d.decimals);
-      const settings = [
-        ["FIRMA LIQUIDADORA", form["firma-nombre"]],
-        ["NIT FIRMA", form["firma-nit"]],
-        ["CLIENTE / DEMANDADO", form["cliente-nombre"]],
-        ["NIT / CÉDULA CLIENTE", form["cliente-nit"]],
-        ["RADICADO / REFERENCIA", form["proceso-radicado"]],
-        ["CAPITAL INICIAL", moneyText(d.capitalInicial)],
-        ["DECIMALES MONEDA", d.decimals],
-        ["BASE DE DÍAS", d.baseDias === "real" ? "Calendario real" : "Comercial / Laboral (30 días)"],
-        ["ORIGEN DE TASAS", d.modoTasas === "manual" ? "Tasas Manuales / Pactadas" : "Tasas Superfinanciera"],
-        ["INTERESES DE PLAZO DESDE", form["fecha-plazo-desde"] || "—"],
-        ["INTERESES DE MORA DESDE", form["fecha-mora-desde"] || "—"],
-        ["LIQUIDAR INTERESES HASTA", form["fecha-hasta"]],
-        ["TASA PLAZO MENSUAL (%)", form["tasa-plazo-manual"] ? form["tasa-plazo-manual"] + "%" : "—"],
-        ["TASA MORA MENSUAL (%)", form["tasa-mora-manual"] ? form["tasa-mora-manual"] + "%" : "—"],
-        ["TOTAL INTERÉS PLAZO", moneyText(d.totalInteresPlazo)],
-        ["TOTAL INTERÉS MORA", moneyText(d.totalInteresMora)],
-        ["TOTAL INTERESES CAUSADOS", moneyText(d.totalInteresPlazo + d.totalInteresMora)],
-        ["TOTAL ABONOS", moneyText(d.totalAbonos)],
-        ["ABONOS A INTERESES", moneyText(d.totalAbonoInteres)],
-        ["ABONOS A CAPITAL", moneyText(d.totalAbonoCapital)],
-        ["SALDO INTERESES", moneyText(d.saldoInteresFinal)],
-        ["SALDO CAPITAL", moneyText(d.saldoCapitalFinal)],
-        ["GRAN TOTAL A PAGAR", moneyText(d.saldoCapitalFinal + d.saldoInteresFinal)]
+      const d=lastLiquidationData, form=getFormSnapshot();
+      const esc=v=>String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+      const cell=(v,cls="")=>`<td class="${cls}" style="mso-number-format:'\\@';">${esc(v)}</td>`;
+      const moneyText=v=>formatMoney(Number(v)||0,d.decimals);
+      const settings=[
+        ["FIRMA LIQUIDADORA",form["firma-nombre"]],["NIT FIRMA",form["firma-nit"]],
+        ["CLIENTE / DEMANDADO",clientName],["NIT / CÉDULA CLIENTE",form["cliente-nit"]],
+        ["RADICADO / REFERENCIA",form["proceso-radicado"]],["CAPITAL INICIAL",moneyText(d.capitalInicial)],
+        ["DECIMALES MONEDA",d.decimals],["BASE DE DÍAS",d.baseDias==="real"?"Calendario real":"Comercial / Laboral (30 días)"],
+        ["ORIGEN DE TASAS",d.modoTasas==="manual"?"Tasas Manuales / Pactadas":"Tasas Superfinanciera"],
+        ["INTERESES DE PLAZO DESDE",form["fecha-plazo-desde"]||"—"],["INTERESES DE MORA DESDE",form["fecha-mora-desde"]||"—"],
+        ["LIQUIDAR INTERESES HASTA",form["fecha-hasta"]],
+        ["TASA PLAZO MENSUAL (%)",form["tasa-plazo-manual"]?form["tasa-plazo-manual"]+"%":"—"],
+        ["TASA MORA MENSUAL (%)",form["tasa-mora-manual"]?form["tasa-mora-manual"]+"%":"—"],
+        ["TOTAL INTERÉS PLAZO",moneyText(d.totalInteresPlazo)],["TOTAL INTERÉS MORA",moneyText(d.totalInteresMora)],
+        ["TOTAL INTERESES CAUSADOS",moneyText(d.totalInteresPlazo+d.totalInteresMora)],
+        ["TOTAL ABONOS",moneyText(d.totalAbonos)],["ABONOS A INTERESES",moneyText(d.totalAbonoInteres)],
+        ["ABONOS A CAPITAL",moneyText(d.totalAbonoCapital)],["SALDO INTERESES",moneyText(d.saldoInteresFinal)],
+        ["SALDO CAPITAL",moneyText(d.saldoCapitalFinal)],["GRAN TOTAL A PAGAR",moneyText(d.saldoCapitalFinal+d.saldoInteresFinal)]
       ];
-
-      let html = `<html><head><meta charset="utf-8"><style>
-        body{font-family:Calibri,Arial,sans-serif;color:#172536}
-        h1{color:#173b5b;font-size:18pt}h2{color:#173b5b;font-size:13pt;margin-top:20px}
-        table{border-collapse:collapse;margin-bottom:14px}
-        th{background:#173b5b;color:#fff;font-weight:bold}
-        th,td{border:1px solid #b8c5d1;padding:6px 8px;font-size:10pt;vertical-align:top}
-        .abono{background:#e8f7ef;color:#075d45}
-        .right{text-align:right}
-        .config td:first-child{font-weight:bold;background:#f0f4f7}
-      </style></head><body>
-      <h1>EXHODUS — Liquidador de Intereses</h1>
-      <h2>1. Configuración y datos de la liquidación</h2>
-      <table class="config"><thead><tr><th>Concepto</th><th>Valor</th></tr></thead><tbody>`;
-      html += settings.map(r => `<tr>${cell(r[0])}${cell(r[1])}</tr>`).join("");
-      html += `</tbody></table>
-      <h2>2. Informe cronológico de liquidación</h2>
-      <table><thead><tr>
-        <th>Desde</th><th>Hasta</th><th>Días</th><th>Tipo</th><th>Tasa mes</th>
-        <th>Interés período</th><th>Interés acumulado</th><th>Saldo capital</th><th>Detalle abono</th>
-      </tr></thead><tbody>`;
-      d.rows.forEach(r => {
-        if (r.kind === "abono") {
-          const detalle = `Pago recibido: ${moneyText(r.pago)}\nAplicado a intereses: ${moneyText(r.aInteres)}\nAplicado a capital: ${moneyText(r.aCapital)}`;
-          html += `<tr class="abono">${cell(formatDate(r.fecha))}${cell(formatDate(r.fecha))}${cell("0")}${cell("ABONO")}${cell("—")}${cell("—")}${cell(moneyText(r.nuevoSaldoInteres))}${cell(moneyText(r.nuevoSaldoCapital))}${cell(detalle)}</tr>`;
-        } else {
-          html += `<tr>${cell(formatDate(r.desde))}${cell(formatDate(r.hasta))}${cell(r.dias)}${cell(r.type)}${cell(formatPercent(r.tasaMes))}${cell(moneyText(r.interesPeriodo))}${cell(moneyText(r.interesAcumulado))}${cell(moneyText(r.saldoCapital))}${cell("—")}</tr>`;
+      const headers=["Desde","Hasta","Días","Tipo","Tasa mes","Interés período","Interés acumulado","Saldo capital","Detalle abono"];
+      const chronology=d.rows.map(r=>{
+        if(r.kind==="abono"){
+          const detail=`Pago: ${moneyText(r.pago)} | A intereses: ${moneyText(r.aInteres)} | A capital: ${moneyText(r.aCapital)}`;
+          return [formatDate(r.fecha),formatDate(r.fecha),"0","ABONO","—","—",moneyText(r.nuevoSaldoInteres),moneyText(r.nuevoSaldoCapital),detail,"abono"];
         }
+        return [formatDate(r.desde),formatDate(r.hasta),r.dias,r.type,formatPercent(r.tasaMes),moneyText(r.interesPeriodo),moneyText(r.interesAcumulado),moneyText(r.saldoCapital),"—",""];
       });
-      html += `</tbody></table>
-      <p>Archivo generado por EXHODUS el ${esc(new Date().toLocaleString("es-CO"))}.</p>
-      <p>Los importes se exportan como texto con formato colombiano para conservar exactamente la presentación del informe web.</p>
-      </body></html>`;
-      const filename = safeFileName(form["cliente-nombre"]) + "_liquidacion_exhodus.xls";
-      downloadBlob("\uFEFF" + html, "application/vnd.ms-excel;charset=utf-8", filename);
-      showAlert("Informe exportado a Excel conservando los importes y separadores del informe web.", "info");
+      const rows=[];
+      // Fila 1 y 2: configuración a la izquierda.
+      rows.push(`<tr><td colspan="2" class="sect">1. Configuración de la liquidación</td><td></td><td></td><td colspan="9"></td></tr>`);
+      rows.push(`<tr><th>Concepto</th><th>Valor</th><td></td><td></td><td colspan="9"></td></tr>`);
+      // Fila 3: sección cronológica exactamente desde E3, mientras continúa configuración en A:B.
+      const configAt=(idx)=>idx<settings.length?cell(settings[idx][0],"cfg")+cell(settings[idx][1]):"<td></td><td></td>";
+      rows.push(`<tr>${configAt(0)}<td></td><td></td><td colspan="9" class="sect">Liquidación de la obligación</td></tr>`);
+      // Fila 4 en blanco a la derecha; fila 5 contiene los encabezados de la liquidación.
+      rows.push(`<tr>${configAt(1)}<td></td><td></td><td colspan="9"></td></tr>`);
+      rows.push(`<tr>${configAt(2)}<td></td><td></td>${headers.map(h=>`<th>${esc(h)}</th>`).join("")}</tr>`);
+      // Desde fila 6, configuración sigue en A:B y el detalle empieza debajo de los encabezados en E.
+      const totalRows=Math.max(settings.length,3+chronology.length);
+      for(let idx=3;idx<totalRows;idx++){
+        const left=configAt(idx);
+        const item=chronology[idx-3];
+        let right="<td></td>".repeat(9);
+        if(item){
+          const cls=item[9]==="abono"?"abono":"";
+          right=item.slice(0,9).map(v=>cell(v,cls)).join("");
+        }
+        rows.push(`<tr>${left}<td></td><td></td>${right}</tr>`);
+      }
+      const html=`<html><head><meta charset="utf-8"><style>
+        body{font-family:Calibri,Arial,sans-serif;color:#172536}table{border-collapse:collapse}
+        td,th{border:1px solid #b8c5d1;padding:6px 8px;font-size:10pt;vertical-align:top}
+        th{background:#173b5b;color:#fff;font-weight:bold}.sect{background:#173b5b;color:#fff;font-weight:bold;font-size:13pt}
+        .cfg{background:#f0f4f7;font-weight:bold}.abono{background:#e8f7ef;color:#075d45}
+      </style></head><body><table>${rows.join("")}</table>
+      <p>Archivo generado por EXHODUS para ${esc(clientName)} el ${esc(new Date().toLocaleString("es-CO"))}.</p></body></html>`;
+      downloadBlob("\\uFEFF"+html,"application/vnd.ms-excel;charset=utf-8",safeFileName(clientName)+"_liquidacion_exhodus.xls");
+      showAlert("Liquidación exportada a Excel para "+clientName+".","info");
     }
 
     function applyTheme(dark) {
@@ -1511,36 +1523,48 @@
 
     // Sugerencia automática: al cambiar fecha de plazo, sugerir mora 1 año después
     elFechaPlazo.addEventListener("change", () => {
-      const d = parseDateStr(elFechaPlazo.value);
-      if (d) {
-        const nextYear = { y: d.y + 1, m: d.m, d: d.d };
-        elFechaMora.value = toInputDate(nextYear);
-      }
+      if(!elFechaPlazo.value) return;
+      const [y,m,d]=elFechaPlazo.value.split("-").map(Number);
+      const next=new Date(y+1,m-1,d);
+      if(next.getMonth()!==m-1) next.setDate(0);
+      elFechaMora.value=`${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,"0")}-${String(next.getDate()).padStart(2,"0")}`;
     });
 
     document.getElementById("btn-add-abono").addEventListener("click", () => addAbonoRow());
     document.getElementById("btn-liquidar").addEventListener("click", liquidar);
     document.getElementById("btn-refresh-rates").addEventListener("click", loadRates);
     document.getElementById("btn-imprimir").addEventListener("click", () => {
+      const clientName = requireClientName("imprimir o guardar el PDF");
+      if (!clientName) return;
       if (!elResults.classList.contains("show")) {
-        showAlert("Primero genera una liquidación antes de imprimir o guardar en PDF.", "info");
-        return;
+        showAlert("Primero genera una liquidación antes de imprimir o guardar en PDF.", "info"); return;
       }
-      window.print();
+      const oldTitle=document.title; document.title=safeFileName(clientName)+"_liquidacion_exhodus";
+      const restore=()=>{document.title=oldTitle;window.removeEventListener("afterprint",restore);};
+      window.addEventListener("afterprint",restore); window.print(); setTimeout(restore,3000);
     });
 
-    document.getElementById("btn-nueva").addEventListener("click", () => {
-      document.getElementById("cliente-nombre").value = "";
-      document.getElementById("cliente-nit").value = "";
-      document.getElementById("proceso-radicado").value = "";
-      elCapital.value = "";
-      elCapitalPreview.textContent = "$0";
-      elAbonosContainer.querySelectorAll(".ex-abono-row").forEach((r) => r.remove());
-      elAbonosEmpty.style.display = "block";
-      elResults.classList.remove("show");
-      showAlert("");
-    });
+    function nuevaLiquidacion() {
+      document.getElementById("cliente-nombre").value="";
+      document.getElementById("cliente-nombre").setCustomValidity("");
+      document.getElementById("cliente-nit").value="";
+      document.getElementById("proceso-radicado").value="";
+      elCapital.value="10000000"; elCapitalPreview.textContent=formatMoney(10000000,0);
+      document.getElementById("decimales").value="0";
+      document.getElementById("base-dias").value="comercial";
+      elFechaPlazo.value=""; elFechaMora.value=""; elFechaHasta.value=todayInputDate();
+      document.getElementById("tasa-plazo-manual").value="";
+      document.getElementById("tasa-mora-manual").value="";
+      elAbonosContainer.querySelectorAll(".ex-abono-row").forEach(r=>r.remove());
+      elAbonosEmpty.style.display="block"; elResults.classList.remove("show");
+      lastLiquidationData=null; showAlert("");
+      document.getElementById("cliente-nombre").focus(); window.scrollTo({top:0,behavior:"smooth"});
+    }
+    document.getElementById("btn-nueva").addEventListener("click",nuevaLiquidacion);
+    document.getElementById("btn-nueva-top").addEventListener("click",nuevaLiquidacion);
+    document.getElementById("btn-nueva-bottom").addEventListener("click",nuevaLiquidacion);
 
+    document.getElementById("cliente-nombre").addEventListener("input", e=>e.target.setCustomValidity(""));
     document.getElementById("btn-save-json").addEventListener("click", saveLiquidationJSON);
     document.getElementById("btn-export-excel").addEventListener("click", exportExcel);
     document.getElementById("btn-load-json").addEventListener("click", () => document.getElementById("json-file-input").click());
@@ -1556,7 +1580,8 @@
     try { savedTheme = localStorage.getItem("exhodus_theme") || "light"; } catch (_) {}
     applyTheme(savedTheme === "dark");
 
-    // Inicialización automática
+    // Inicialización automática: la fecha de corte inicia en el día actual.
+    if(!elFechaHasta.value) elFechaHasta.value=todayInputDate();
     loadRates();
   })();
 </script>
