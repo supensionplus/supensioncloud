@@ -770,7 +770,25 @@
   <button type="button" id="ex-logout">Salir</button>
 </div>
 
-<div id="exhodus-module" style="display:none">
+<style>
+  #ex-greeting-overlay{position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(8,25,40,.58);backdrop-filter:blur(3px)}
+  #ex-greeting-card{width:min(440px,100%);padding:32px 28px;text-align:center;background:#fff;border-radius:18px;box-shadow:0 24px 80px #0003;color:#18364d}
+  #ex-greeting-card .ex-greeting-icon{font-size:34px;margin-bottom:12px}
+  #ex-greeting-card h2{margin:0 0 10px;font-size:25px;color:#173b59}
+  #ex-greeting-card p{margin:0 0 22px;color:#607487;line-height:1.5}
+  #ex-greeting-card button{border:0;border-radius:9px;background:#173b59;color:#fff;padding:12px 25px;font-weight:700;cursor:pointer}
+  #ex-greeting-count{display:block;margin-top:12px;font-size:12px;color:#8998a5}
+</style>
+<div id="ex-greeting-overlay" role="dialog" aria-modal="true" aria-labelledby="ex-greeting-title">
+  <div id="ex-greeting-card">
+    <div class="ex-greeting-icon" id="ex-greeting-icon">👋</div>
+    <h2 id="ex-greeting-title">¡Bienvenido!</h2>
+    <p id="ex-greeting-text"></p>
+    <button type="button" id="ex-greeting-continue">Continuar</button>
+    <span id="ex-greeting-count">Continuando en 3 segundos...</span>
+  </div>
+</div>
+\n<div id="exhodus-module" style="display:none">
   <!-- ENCABEZADO -->
   <header class="ex-header">
     <div class="ex-brand">
@@ -1891,6 +1909,29 @@ ${detailRows}
     const h=new Date().getHours();
     return h>=5 && h<12 ? "Buenos días" : (h>=12 && h<19 ? "Buenas tardes" : "Buenas noches");
   }
+  let greetingTimer=null, greetingInterval=null;
+  function showGreeting(title,message,icon,onContinue){
+    const overlay=$("ex-greeting-overlay"), count=$("ex-greeting-count");
+    let seconds=3;
+    $("ex-greeting-title").textContent=title;
+    $("ex-greeting-text").textContent=message;
+    $("ex-greeting-icon").textContent=icon;
+    count.textContent="Continuando en 3 segundos...";
+    overlay.style.display="flex";
+    const finish=()=>{
+      if(greetingTimer) clearTimeout(greetingTimer);
+      if(greetingInterval) clearInterval(greetingInterval);
+      greetingTimer=null;greetingInterval=null;overlay.style.display="none";
+      $("ex-greeting-continue").onclick=null;
+      onContinue();
+    };
+    $("ex-greeting-continue").onclick=finish;
+    greetingInterval=setInterval(()=>{
+      seconds--;
+      if(seconds>0) count.textContent="Continuando en "+seconds+" segundos...";
+    },1000);
+    greetingTimer=setTimeout(finish,3000);
+  }
   $("ex-open-login").addEventListener("click",showLogin);
   $("ex-open-login-hero").addEventListener("click",showLogin);
   $("ex-back-home").addEventListener("click",showHome);
@@ -1951,22 +1992,28 @@ ${detailRows}
       const greeting=greetingByHour();
       $("ex-role-label").textContent=name+" · "+(data.role==="admin"?"Administrador":"Usuario");
       $("ex-admin-sheets").style.display=data.role==="admin"?"inline-block":"none";
-      shell.style.display="none";module.style.display="block";toolbar.style.display="flex";
+      shell.style.display="none";module.style.display="none";toolbar.style.display="none";
       $("ex-login-pass").value="";
-      showExAlert(greeting+", "+name+". ¡Bienvenido a EXHODUS!", "success");
       window.exhodusUserName=name;
-      window.scrollTo(0,0);
+      showGreeting(greeting+", "+name,"Nos alegra tenerte nuevamente en EXHODUS.","👋",()=>{
+        module.style.display="block";toolbar.style.display="flex";
+        showExAlert(greeting+", "+name+". ¡Bienvenido a EXHODUS!", "success");
+        window.scrollTo(0,0);
+      });
     }catch(err){$("ex-login-error").textContent=err.message||"No fue posible iniciar sesión.";}
     finally{btn.disabled=false;btn.textContent="Ingresar";}
   });
   $("ex-logout").addEventListener("click",function(){
     const name=window.exhodusUserName||"";
-    module.style.display="none";toolbar.style.display="none";shell.style.display="block";
+    module.style.display="none";toolbar.style.display="none";
     $("ex-login-user").value="";$("ex-login-pass").value="";
-    $("ex-admin-sheets").style.display="none";showHome();window.scrollTo(0,0);
-    const farewell=document.getElementById("ex-welcome-message");
-    if(farewell) farewell.textContent=name ? "¡Hasta pronto, "+name+"!" : "¡Hasta pronto!";
+    $("ex-admin-sheets").style.display="none";
     window.exhodusUserName="";
+    showGreeting("¡Hasta pronto, "+name+"!","Gracias por utilizar EXHODUS. Tu sesión ha finalizado.","✨",()=>{
+      shell.style.display="block";showHome();window.scrollTo(0,0);
+      const farewell=document.getElementById("ex-welcome-message");
+      if(farewell) farewell.textContent="¡Hasta pronto, "+name+"!";
+    });
   });
 })();
 </script>
