@@ -737,6 +737,7 @@
       <div style="font-weight:700;color:#27816f;margin-bottom:14px">LIQUIDACIÓN DE INTERESES</div>
       <h1>Liquida intereses con claridad y control.</h1>
       <p>EXHODUS es una herramienta para elaborar liquidaciones cronológicas de intereses de plazo y mora, registrar abonos y consultar los saldos resultantes en un solo lugar.</p>
+      <p id="ex-welcome-message" aria-live="polite" style="font-weight:700;color:#173b59;min-height:22px"></p>
       <button class="ex-primary-btn" type="button" id="ex-open-login-hero">Ingresar a EXHODUS</button>
     </section>
     <aside class="ex-public-panel">
@@ -1886,6 +1887,10 @@ ${detailRows}
   const module=$("exhodus-module"), toolbar=$("ex-app-toolbar");
   function showLogin(){welcome.style.display="none";login.style.display="block";$("ex-login-error").textContent="";$("ex-login-user").focus();}
   function showHome(){login.style.display="none";welcome.style.display="grid";}
+  function greetingByHour(){
+    const h=new Date().getHours();
+    return h>=5 && h<12 ? "Buenos días" : (h>=12 && h<19 ? "Buenas tardes" : "Buenas noches");
+  }
   $("ex-open-login").addEventListener("click",showLogin);
   $("ex-open-login-hero").addEventListener("click",showLogin);
   $("ex-back-home").addEventListener("click",showHome);
@@ -1925,13 +1930,14 @@ ${detailRows}
       throw new Error("Google devolvió una página web en lugar del CSV. Verifica que el documento esté compartido como lector para cualquier persona con el enlace.");
     }
     const rows=parseCSV(responseText);
-    if(rows.length<2) throw new Error("Google Sheets respondió, pero no hay filas de usuarios legibles en la pestaña Users. Verifica que el nombre de la pestaña sea Users y que los datos estén en A:D.");
+    if(rows.length<2) throw new Error("Google Sheets respondió, pero no hay filas de usuarios legibles en la pestaña Users. Verifica que el nombre de la pestaña sea Users y que los datos estén en A:E.");
     const data=rows.slice(1).find(r=>String(r[0]||"").trim().toLowerCase()===username.toLowerCase() && String(r[1]||"")===password);
     if(!data) throw new Error("Usuario o contraseña incorrectos.");
     const expires=expiryDate(data[3]);
     if(!expires) throw new Error("Este usuario no tiene una fecha de vencimiento válida.");
     if(new Date()>expires) throw new Error("El acceso de este usuario está vencido.");
-    return {ok:true,role:String(data[2]||"").trim().toUpperCase()==="A"?"admin":"user"};
+    const fullName=String(data[4]||"").trim();
+    return {ok:true,role:String(data[2]||"").trim().toUpperCase()==="A"?"admin":"user",fullName:fullName||username};
   }
   $("ex-login-form").addEventListener("submit",async function(ev){
     ev.preventDefault();
@@ -1941,18 +1947,26 @@ ${detailRows}
     try{
       const data=await validateUser($("ex-login-user").value.trim(),$("ex-login-pass").value);
       // No se conserva usuario, contraseña ni token en localStorage.
-      $("ex-role-label").textContent=data.role==="admin"?"Sesión: Administrador":"Sesión: Usuario";
+      const name=data.fullName;
+      const greeting=greetingByHour();
+      $("ex-role-label").textContent=name+" · "+(data.role==="admin"?"Administrador":"Usuario");
       $("ex-admin-sheets").style.display=data.role==="admin"?"inline-block":"none";
       shell.style.display="none";module.style.display="block";toolbar.style.display="flex";
       $("ex-login-pass").value="";
+      showExAlert(greeting+", "+name+". ¡Bienvenido a EXHODUS!", "success");
+      window.exhodusUserName=name;
       window.scrollTo(0,0);
     }catch(err){$("ex-login-error").textContent=err.message||"No fue posible iniciar sesión.";}
     finally{btn.disabled=false;btn.textContent="Ingresar";}
   });
   $("ex-logout").addEventListener("click",function(){
+    const name=window.exhodusUserName||"";
     module.style.display="none";toolbar.style.display="none";shell.style.display="block";
     $("ex-login-user").value="";$("ex-login-pass").value="";
     $("ex-admin-sheets").style.display="none";showHome();window.scrollTo(0,0);
+    const farewell=document.getElementById("ex-welcome-message");
+    if(farewell) farewell.textContent=name ? "¡Hasta pronto, "+name+"!" : "¡Hasta pronto!";
+    window.exhodusUserName="";
   });
 })();
 </script>
