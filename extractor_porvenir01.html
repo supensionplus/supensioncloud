@@ -303,6 +303,9 @@
         const pdf=await task.promise,pages=[];
         for(let n=1;n<=pdf.numPages;n++)pages.push(groupRows((await(await pdf.getPage(n)).getTextContent()).items));
         const allText=normalize(pages.flatMap(page=>page.flatMap(row=>row.items.map(item=>item.s))).join(' '));
+        const firstPageText=normalize((pages[0]||[]).map(rowText).join(' '));
+        const isNewPorvenirPrint=firstPageText.includes('HOLA')&&firstPageText.includes('NUMERO DE DOCUMENTO')&&firstPageText.includes('RESUMEN DE TU HISTORIA LABORAL')&&firstPageText.includes('TOTAL SEMANAS COTIZADAS')&&firstPageText.includes('SALDO TOTAL ACUMULADO');
+        if(isNewPorvenirPrint)throw new Error('Este PDF corresponde al formato nuevo de Porvenir. Ábrelo desde Xtractor HL → Porvenir 02.');
         const identity=getIdentity(pages),publicRecords=parsePublicRows(pages),officialRecords=parseRows(pages),records=[...publicRecords,...officialRecords],stats=headerStats(pages);
         const looksLikePorvenir=allText.includes('NOMBRE AFILIADO')&&allText.includes('DOCUMENTO')&&allText.includes('FECHA DE NACIMIENTO')&&stats.total!==null&&stats.porvenir!==null;
         if(looksLikePorvenir&&!records.length&&!allText.includes('DIAS COTIZADOS'))throw new Error('Este extracto no incluye el campo “días cotizados”. Debes conseguir una historia laboral de Porvenir que venga con días cotizados para poder continuar.');

@@ -349,9 +349,13 @@
       if(!file||!(await isPdf(file))){setStatus('El archivo seleccionado no parece ser un PDF válido.','error');return;}
       setStatus('Leyendo la historia laboral de Porvenir…');
       try{
-        const localHttp=location.protocol==='http:'||location.protocol==='https:';
-        const pdfjs=localHttp?await import(new URL('pdf.min.mjs',PDFJS_BASE).href):await import(`${PDFJS_CDN}/pdf.min.mjs`);
-        pdfjs.GlobalWorkerOptions.workerSrc=localHttp?new URL('pdf.worker.min.mjs',PDFJS_BASE).href:`${PDFJS_CDN}/pdf.worker.min.mjs`;
+        const useLocalPdfJs=location.protocol!=='file:'&&!location.hostname.toLowerCase().endsWith('github.io');
+        let pdfjs,pdfjsBase;
+        if(useLocalPdfJs){
+          try{pdfjs=await import(new URL('pdf.min.mjs',PDFJS_BASE).href);pdfjsBase=PDFJS_BASE;}
+          catch(localError){pdfjs=await import(`${PDFJS_CDN}/pdf.min.mjs`);pdfjsBase=new URL(`${PDFJS_CDN}/`);}
+        }else{pdfjs=await import(`${PDFJS_CDN}/pdf.min.mjs`);pdfjsBase=new URL(`${PDFJS_CDN}/`);}
+        pdfjs.GlobalWorkerOptions.workerSrc=new URL('pdf.worker.min.mjs',pdfjsBase).href;
         const task=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,verbosity:0});
         task.onPassword=(updatePassword,reason)=>{const bad=reason===(pdfjs.PasswordResponses?.INCORRECT_PASSWORD??2);const password=window.prompt(bad?'La contraseña no es correcta. Inténtalo otra vez:':'Este PDF está protegido. Escribe la contraseña para continuar:');if(password===null){setStatus('Lectura cancelada.');task.destroy();return;}updatePassword(password);};
         const pdf=await task.promise,pages=[];
