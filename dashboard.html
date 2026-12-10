@@ -261,6 +261,8 @@
     const allItems=GROUPS.flatMap(group=>group.items);
     let currentModule='inicio';
     let currentSubmenu='Resumen';
+    let pendingColpensionesLiquidation=null;
+    try { pendingColpensionesLiquidation=JSON.parse(localStorage.getItem('supension-cloud-colpensiones-liquidation-pending')||'null'); } catch {}
     let toastTimer;
     const nav=document.querySelector('#mainNav');
     const homeView=document.querySelector('#homeView');
@@ -309,15 +311,18 @@
         return;
       }
       if(currentModule==='historias'&&currentSubmenu==='Colpensiones'){
-        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>Colpensiones</h1><p>Selecciona una historia laboral unificada para generar y revisar los archivos de extracción.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_historia_laboral.html?embed=1&amp;rev=04" title="Extractor de historia laboral de Colpensiones"></iframe>`;
+        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>Colpensiones</h1><p>Selecciona una historia laboral unificada para generar y revisar los archivos de extracción.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_historia_laboral.html?embed=1&amp;rev=05" title="Extractor de historia laboral de Colpensiones"></iframe>`;
         const frame=document.querySelector('#extractorFrame');
         frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:document.documentElement.dataset.theme||'light'},'*'));
         return;
       }
       if(currentModule==='liquidaciones'&&currentSubmenu==='Pensión de vejez'){
-        moduleView.innerHTML=`<div class="module-eyebrow">Liquidaciones</div><h1>Liquidación temporal</h1><p>Registra periodos y conserva el avance en un archivo JSON para continuar después.</p><iframe id="extractorFrame" class="extractor-frame" src="liquidacion_temporal.html?embed=1&amp;rev=01" title="Liquidación temporal"></iframe>`;
+        moduleView.innerHTML=`<div class="module-eyebrow">Liquidaciones</div><h1>Liquidación temporal</h1><p>Registra periodos y conserva el avance en un archivo JSON para continuar después.</p><iframe id="extractorFrame" class="extractor-frame" src="liquidacion_temporal.html?embed=1&amp;rev=02" title="Liquidación temporal"></iframe>`;
         const frame=document.querySelector('#extractorFrame');
-        frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:document.documentElement.dataset.theme||'light'},'*'));
+        frame.addEventListener('load',()=>{
+          frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:document.documentElement.dataset.theme||'light'},'*');
+          if(pendingColpensionesLiquidation)frame.contentWindow.postMessage({type:'xtractor-hl-liquidation-import',payload:pendingColpensionesLiquidation},'*');
+        });
         return;
       }
       const fundModules={
@@ -338,6 +343,17 @@
     }
     window.addEventListener('message',event=>{
       const frame=document.querySelector('#extractorFrame');
+      if(frame&&event.source===frame.contentWindow&&event.data?.type==='xtractor-hl-liquidation-ready'&&Array.isArray(event.data.payload?.records)){
+        pendingColpensionesLiquidation=event.data.payload;
+        try { localStorage.setItem('supension-cloud-colpensiones-liquidation-pending',JSON.stringify(pendingColpensionesLiquidation)); } catch {}
+        showToast(`Colpensiones preparó ${pendingColpensionesLiquidation.records.length} registros para Liquidaciones.`);
+        return;
+      }
+      if(frame&&event.source===frame.contentWindow&&event.data?.type==='xtractor-hl-liquidation-consumed'&&event.data.id===pendingColpensionesLiquidation?.id){
+        pendingColpensionesLiquidation=null;
+        try { localStorage.removeItem('supension-cloud-colpensiones-liquidation-pending'); } catch {}
+        return;
+      }
       if(frame&&event.source===frame.contentWindow&&event.data?.type==='xtractor-hl-height'&&Number.isFinite(event.data.height)){
         frame.style.height=`${Math.max(620,Math.min(event.data.height,5000))}px`;
       }

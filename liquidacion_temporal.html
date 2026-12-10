@@ -47,9 +47,10 @@
     <section class="card" aria-labelledby="title">
       <div class="eyebrow">Liquidaciones · Espacio de trabajo</div>
       <h1 id="title">Liquidación temporal</h1>
-      <p class="intro">Registra y consulta los periodos de trabajo de esta liquidación. Puedes guardar el avance como JSON y cargarlo después para continuar.</p>
+      <p class="intro">Al extraer una historia de Colpensiones, sus periodos quedan preparados aquí para revisión. También puedes registrar periodos y guardar o cargar el avance como JSON.</p>
       <div class="toolbar">
         <button id="addRow" type="button">＋ Agregar registro</button>
+        <button id="importPrepared" class="secondary" type="button" hidden>Incorporar registros de Colpensiones</button>
         <button id="saveJson" type="button">Guardar a JSON</button>
         <button id="loadJson" class="secondary" type="button">Cargar JSON</button>
         <input id="jsonFile" type="file" accept="application/json,.json">
@@ -77,6 +78,10 @@
     }
     const tbody=document.querySelector('#rows');
     const status=document.querySelector('#status');
+    const pendingKey='supension-cloud-colpensiones-liquidation-pending';
+    const draftKey='supension-cloud-liquidacion-temporal-draft';
+    const importButton=document.querySelector('#importPrepared');
+    let pendingPayload=null,lastPayloadId='';
     const fields=[
       ['fechaInicial','date','F. Inicial'],['fechaFinal','date','F. Final'],['salario','text','Salario'],
       ['semanas','text','Semanas'],['totalSemanas','text','Tot_Semana'],['diasIniciales','text','Dias_Ini'],
@@ -85,6 +90,7 @@
     function numeric(value){const parsed=Number(String(value??'').trim().replace(/\s/g,'').replace(',','.'));return Number.isFinite(parsed)?parsed:null;}
     function addRow(data={}){
       const tr=document.createElement('tr');
+      tr.dataset.source=String(data.source||'');
       for(const [key,type,label] of fields){
         const td=document.createElement('td'),input=document.createElement('input');
         input.type=type;input.dataset.field=key;input.setAttribute('aria-label',label);
@@ -96,7 +102,7 @@
       }
       const action=document.createElement('td');action.className='actions';
       const remove=document.createElement('button');remove.type='button';remove.className='danger';remove.textContent='Quitar';remove.setAttribute('aria-label','Quitar registro');
-      remove.addEventListener('click',()=>{tr.remove();reportHeight();});action.append(remove);tr.append(action);
+      remove.addEventListener('click',()=>{tr.remove();persistDraft();reportHeight();});action.append(remove);tr.append(action);
       const weeks=tr.querySelector('[data-field="semanas"]'),total=tr.querySelector('[data-field="totalSemanas"]');
       const days=tr.querySelector('[data-field="diasIniciales"]'),finalDays=tr.querySelector('[data-field="diasFinales"]');
       weeks.addEventListener('input',()=>{
@@ -114,7 +120,34 @@
     }
     function reportHeight(){if(params.has('embed'))window.parent.postMessage({type:'xtractor-hl-height',height:document.documentElement.scrollHeight},'*');}
     function setStatus(message,error=false){status.textContent=message;status.classList.toggle('error',error);}
-    function serialize(){return [...tbody.rows].map(row=>Object.fromEntries(fields.map(([key])=>[key,row.querySelector(`[data-field="${key}"]`).value.trim()])));}
+    function serialize(){return [...tbody.rows].map(row=>({...Object.fromEntries(fields.map(([key])=>[key,row.querySelector(`[data-field="${key}"]`).value.trim()])),source:row.dataset.source||''}));}
+    function persistDraft(){try{localStorage.setItem(draftKey,JSON.stringify({format:'supension-cloud-liquidacion-temporal',version:1,updatedAt:new Date().toISOString(),registros:serialize()}));}catch{}}
+    function isEmptyTable(){return [...tbody.rows].every(row=>fields.every(([key])=>!row.querySelector(`[data-field="${key}"]`).value.trim()));}
+    function acknowledgeImport(id){
+      try{const saved=JSON.parse(localStorage.getItem(pendingKey)||'null');if(saved?.id===id)localStorage.removeItem(pendingKey);}catch{}
+      if(window.parent!==window)window.parent.postMessage({type:'xtractor-hl-liquidation-consumed',id},'*');
+    }
+    function receivePreparedPayload(payload){
+      if(!payload||!Array.isArray(payload.records)||!payload.records.length||!payload.id||payload.id===lastPayloadId)return;
+      lastPayloadId=payload.id;pendingPayload=payload;
+      if(isEmptyTable()){
+        tbody.replaceChildren();payload.records.forEach(addRow);persistDraft();
+        setStatus(`Se cargaron ${payload.records.length} registros extraídos de Colpensiones. Revisa y completa el IPC antes de guardar el JSON.`);
+        pendingPayload=null;acknowledgeImport(payload.id);
+      }else{
+        importButton.textContent=`Incorporar ${payload.records.length} registros de Colpensiones`;
+        importButton.hidden=false;
+        setStatus(`Hay ${payload.records.length} registros de Colpensiones preparados. Incorpóralos cuando quieras agregarlos a esta tabla.`);
+      }
+      reportHeight();
+    }
+    function restoreDraft(){
+      try{
+        const saved=JSON.parse(localStorage.getItem(draftKey)||'null');
+        if(saved?.format!=='supension-cloud-liquidacion-temporal'||!Array.isArray(saved.registros)||!saved.registros.length)return false;
+        tbody.replaceChildren();saved.registros.forEach(addRow);setStatus(`Se recuperó el borrador con ${saved.registros.length} registros de este navegador.`);return true;
+      }catch{return false;}
+    }
     async function saveJson(){
       const payload={format:'supension-cloud-liquidacion-temporal',version:1,createdAt:new Date().toISOString(),ipcRule:'IPC de diciembre del año inmediatamente anterior al periodo',registros:serialize()};
       const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'});
@@ -131,19 +164,28 @@
         const data=JSON.parse(await file.text());
         if(data.format!=='supension-cloud-liquidacion-temporal'||!Array.isArray(data.registros))throw new Error('El archivo no tiene el formato de esta liquidación temporal.');
         if(!data.registros.every(row=>row&&typeof row==='object'&&!Array.isArray(row)))throw new Error('El JSON contiene registros con formato inválido.');
-        tbody.replaceChildren();data.registros.forEach(addRow);if(!data.registros.length)addRow();
+        tbody.replaceChildren();data.registros.forEach(addRow);if(!data.registros.length)addRow();persistDraft();
         setStatus(`Se cargaron ${data.registros.length} registros desde ${file.name}.`);reportHeight();
       }catch(error){setStatus(`No se pudo cargar el JSON: ${error.message}`,true);}
     }
     document.querySelector('#addRow').addEventListener('click',()=>{addRow();reportHeight();});
+    importButton.addEventListener('click',()=>{
+      if(!pendingPayload)return;
+      pendingPayload.records.forEach(addRow);persistDraft();setStatus(`Se incorporaron ${pendingPayload.records.length} registros de Colpensiones a la tabla.`);
+      const id=pendingPayload.id;pendingPayload=null;importButton.hidden=true;acknowledgeImport(id);reportHeight();
+    });
     document.querySelector('#saveJson').addEventListener('click',saveJson);
     document.querySelector('#loadJson').addEventListener('click',()=>document.querySelector('#jsonFile').click());
     document.querySelector('#jsonFile').addEventListener('change',event=>{const file=event.target.files?.[0];if(file)loadJson(file);event.target.value='';});
+    tbody.addEventListener('input',persistDraft);
     window.addEventListener('message',event=>{
       if(event.source!==window.parent)return;
       if(event.data?.type==='xtractor-hl-theme')document.documentElement.dataset.theme=event.data.theme==='dark'?'dark':'light';
+      if(event.data?.type==='xtractor-hl-liquidation-import')receivePreparedPayload(event.data.payload);
     });
-    addRow();
+    const restored=restoreDraft();
+    if(!restored)addRow();
+    try{receivePreparedPayload(JSON.parse(localStorage.getItem(pendingKey)||'null'));}catch{}
   </script>
 </body>
 </html>

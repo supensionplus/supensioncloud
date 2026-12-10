@@ -236,7 +236,10 @@
         const id=cell(r,0,105),name=cell(r,100,230),desde=cell(r,230,275),hasta=cell(r,275,320),salario=cell(r,320,395),dias=cell(r,395,420);
         if(/^\d{7,}$/.test(id)&&name&&parseDate(desde)&&parseDate(hasta)&&salario&&/^\d+$/.test(dias)) out.push([name,desde,hasta,salario,dias]);
       }
-      return out.map(([name,desde,hasta,salario,dias])=>[name,desde,hasta,salario,weeks(dias),'0,00','0,00',weeks(dias)]);
+      return out.map(([name,desde,hasta,salario,dias])=>{
+        const sem=weeks(dias);
+        return {txt:[name,desde,hasta,salario,sem,'0,00','0,00',sem],days:Number(dias)};
+      });
     }
     function getPublicDetail(pages,employerNames) {
       const out=[];
@@ -261,9 +264,43 @@
         const desde=`01/${String(month).padStart(2,'0')}/${year}`;
         const hasta=`${String(lastDay).padStart(2,'0')}/${String(month).padStart(2,'0')}/${year}`;
         const sem=weeks(dias);
-        out.push([employer||employerNames.get(id)||`Empleador ${id}`,desde,hasta,salario,sem,'0,00','0,00',sem]);
+        out.push({txt:[employer||employerNames.get(id)||`Empleador ${id}`,desde,hasta,salario,sem,'0,00','0,00',sem],days:Number(dias)});
       }
       return out;
+    }
+    function localeNumber(value) {
+      const text=String(value??'').trim();
+      const normalized=text.includes(',')?text.replace(/\./g,'').replace(',','.'):text;
+      const number=Number(normalized);
+      return Number.isFinite(number)?number:0;
+    }
+    function isoDate(value) {
+      const parsed=parseDate(value);
+      if(!parsed)return '';
+      return `${parsed.getFullYear()}-${String(parsed.getMonth()+1).padStart(2,'0')}-${String(parsed.getDate()).padStart(2,'0')}`;
+    }
+    function liquidationRecord(desde,hasta,salario,semanas,totalSemanas,diasIniciales,diasFinales,source) {
+      return {
+        fechaInicial:isoDate(desde),fechaFinal:isoDate(hasta),salario:String(salario).replace(/\$/g,'').trim(),
+        semanas:String(semanas),totalSemanas:String(totalSemanas),diasIniciales:String(diasIniciales),
+        diasFinales:String(diasFinales),ipc:'',source
+      };
+    }
+    function prepareLiquidationRows(rows1,pre1995Data,publicData) {
+      const prepared=[];
+      for(const row of rows1) {
+        const semanas=localeNumber(row[3]),totalSemanas=localeNumber(row[6]);
+        prepared.push(liquidationRecord(row[0],row[1],row[2],row[3],row[6],Math.round(semanas*7),Math.round(totalSemanas*7),'1b.txt'));
+      }
+      for(const record of pre1995Data) {
+        const row=record.txt;
+        prepared.push(liquidationRecord(row[1],row[2],row[3],row[4],row[7],record.days,record.days,'2b.txt'));
+      }
+      for(const record of publicData) {
+        const row=record.txt;
+        prepared.push(liquidationRecord(row[1],row[2],row[3],row[4],row[7],record.days,record.days,'3b.txt'));
+      }
+      return prepared;
     }
     function openPreview(file) {
       activeFile=file; modalTitle.textContent=file.name; modalText.textContent=file.text; document.querySelector('#downloadFileName').value=file.name; downloadStatus.textContent=''; downloadStatus.className='download-status';
@@ -374,7 +411,7 @@
         const client=getClient(pages[0]||[]), employerRows=getEmployerSummary(pages), publicSummaryRecords=getPublicSummary(pages);
         const employerNames=new Map(publicSummaryRecords.map(record=>[record.id,record.values[0]]));
         const summaryFrom1995=employerRows.filter(row=>{const date=parseDate(row[1]);return date&&date>=new Date(1995,0,1);});
-        const oldRows=getPre1995(pages), publicRows=getPublicDetail(pages,employerNames);
+        const pre1995Data=getPre1995(pages), oldRows=pre1995Data.map(record=>record.txt), publicData=getPublicDetail(pages,employerNames), publicRows=publicData.map(record=>record.txt);
         // Las tablas de resumen, pagos anteriores a 1995 y tiempos públicos
         // son opcionales: la historia puede omitir cualquiera o todas ellas.
         // Solo se exige identificar al afiliado para aceptar la extracción.
@@ -387,6 +424,7 @@
         const rows1=summaryFrom1995.map(normalizeRow).map(stripCurrency);
         const rows2=oldRows.map(normalizeRow).map(stripCurrency);
         const rows3=publicRows.map(normalizeRow).map(row=>row.map((value,index)=>index===2?value.replace(/\$/g,'').replace(/,/g,'.'):value));
+        const liquidationRows=prepareLiquidationRows(rows1,pre1995Data,publicData);
         const outputs=[
           {name:'0.txt',text:makeText(file0),rows:client.length},
           {name:'1b.txt',text:makeText([`RESUMEN DESDE 1995 · ${issued}`,'',...spaceTable(columns,rows1)]),rows:rows1.length,tableRows:rows1},
@@ -394,8 +432,13 @@
           {name:'3b.txt',text:makeText([`DETALLE DE TIEMPOS PÚBLICOS · ${issued}`,'',...spaceTable(columns,rows3)]),rows:rows3.length,tableRows:rows3}
         ];
         generatedFiles=outputs;
+        if(liquidationRows.length){
+          const liquidationPayload={id:`${Date.now()}-${Math.random().toString(36).slice(2,10)}`,source:'Colpensiones',fileName:file.name,createdAt:new Date().toISOString(),records:liquidationRows};
+          try { localStorage.setItem('supension-cloud-colpensiones-liquidation-pending',JSON.stringify(liquidationPayload)); } catch {}
+          if(window.parent!==window) window.parent.postMessage({type:'xtractor-hl-liquidation-ready',payload:liquidationPayload},'*');
+        }
         fileInfo.textContent=`${file.name} · ${pdf.numPages} páginas`;
-        showFiles(outputs); setStatus('Extracción terminada. Usa «Ver» para revisar cada archivo y descargarlo desde la ventana.','success');
+        showFiles(outputs); setStatus(liquidationRows.length?`Extracción terminada. Preparé ${liquidationRows.length} registros para Liquidación temporal. Los TXT conservan su formato. Usa «Ver» para revisarlos y descargarlos.`:'Extracción terminada. No se encontraron periodos para preparar en Liquidación temporal. Los TXT conservan su formato.','success');
       } catch(error) {
         if(statusBox.textContent==='Lectura del PDF cancelada.') return;
         console.error(error); setStatus(error.message||'No se pudo leer el PDF.','error');
