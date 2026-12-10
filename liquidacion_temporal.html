@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Liquidación temporal · Supension Cloud</title>
+  <style>
+    :root { color-scheme:light; --ink:#183344; --muted:#61798a; --line:#d8e3e9; --teal:#087e80; --pale:#f2f8f8; --surface:#fff; --soft:#f6f8fa; --danger:#a83b32; }
+    html[data-theme="dark"] { color-scheme:dark; --ink:#e6edf4; --muted:#a8b8c7; --line:#35485b; --teal:#20aaa5; --pale:#172b35; --surface:#172638; --soft:#111e2d; --danger:#ffaaa1; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:#f3f6f7; color:var(--ink); font:15px/1.5 "Segoe UI",Arial,sans-serif; }
+    main { max-width:1250px; margin:0 auto; padding:22px; }
+    .card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:clamp(16px,3vw,28px); box-shadow:0 12px 35px #1833440a; }
+    .eyebrow { color:var(--teal); text-transform:uppercase; letter-spacing:.11em; font-size:12px; font-weight:800; }
+    h1 { margin:5px 0 4px; font-size:clamp(23px,3vw,31px); line-height:1.2; }
+    .intro { margin:0 0 17px; color:var(--muted); }
+    .toolbar { display:flex; flex-wrap:wrap; gap:9px; align-items:center; margin:17px 0 13px; }
+    button { border:0; border-radius:9px; background:var(--teal); color:white; padding:10px 15px; font:inherit; font-weight:700; cursor:pointer; }
+    button:hover { filter:brightness(.94); }
+    button:focus-visible,input:focus-visible { outline:3px solid #51b5b0; outline-offset:2px; }
+    .secondary { color:var(--teal); background:transparent; border:1px solid var(--teal); }
+    .danger { color:var(--danger); background:transparent; border:1px solid var(--line); padding:7px 10px; }
+    .ipc-note { margin:12px 0; padding:12px 14px; border:1px solid #e5d8ad; border-radius:10px; color:#665323; background:#fff9e8; }
+    html[data-theme="dark"] .ipc-note { color:#f2dfa5; border-color:#756137; background:#332c1e; }
+    .table-wrap { overflow:auto; border:1px solid var(--line); border-radius:11px; }
+    table { width:100%; min-width:950px; border-collapse:separate; border-spacing:0; }
+    th { position:sticky; top:0; z-index:1; color:#fff; background:#f39142; font-size:13px; font-weight:700; text-align:left; padding:10px 9px; white-space:nowrap; }
+    td { padding:6px; border-top:1px solid var(--line); background:var(--surface); }
+    tbody tr:nth-child(even) td { background:var(--soft); }
+    td input { width:100%; min-width:88px; border:1px solid var(--line); border-radius:7px; padding:8px; color:var(--ink); background:var(--surface); font:14px "Segoe UI",Arial,sans-serif; }
+    td input[type="date"] { min-width:138px; }
+    td input.money { min-width:120px; }
+    td .delete-cell { text-align:center; }
+    td.actions { width:58px; text-align:center; }
+    #status { min-height:22px; margin:10px 0 0; color:var(--muted); font-size:13px; }
+    #status.error { color:var(--danger); }
+    .small-note { margin:12px 0 0; color:var(--muted); font-size:12px; }
+    #jsonFile { display:none; }
+    html.embedded body { background:transparent; }
+    html.embedded main { padding:0; }
+    html.embedded .card { border:0; border-radius:0; box-shadow:none; }
+    @media(max-width:620px) { main { padding:10px; } .toolbar button { flex:1 1 135px; } .ipc-note { font-size:13px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="card" aria-labelledby="title">
+      <div class="eyebrow">Liquidaciones · Espacio de trabajo</div>
+      <h1 id="title">Liquidación temporal</h1>
+      <p class="intro">Registra y consulta los periodos de trabajo de esta liquidación. Puedes guardar el avance como JSON y cargarlo después para continuar.</p>
+      <div class="toolbar">
+        <button id="addRow" type="button">＋ Agregar registro</button>
+        <button id="saveJson" type="button">Guardar a JSON</button>
+        <button id="loadJson" class="secondary" type="button">Cargar JSON</button>
+        <input id="jsonFile" type="file" accept="application/json,.json">
+      </div>
+      <p class="ipc-note"><strong>Regla del IPC:</strong> se toma el IPC de diciembre del año inmediatamente anterior al periodo.</p>
+      <div class="table-wrap">
+        <table aria-label="Registros de la liquidación temporal">
+          <thead><tr>
+            <th>F. Inicial</th><th>F. Final</th><th>Salario</th><th>Semanas</th><th>Tot_Semana</th><th>Dias_Ini</th><th>Dias_Finales</th><th>IPC</th><th aria-label="Acciones"></th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="small-note">Los días se sugieren como semanas × 7, redondeados al entero más cercano. Puedes escribir los días originales del documento para conservarlos, por ejemplo, en periodos anteriores a 1995. Esta primera versión guarda los datos en un archivo JSON que eliges dónde conservar.</p>
+      <p id="status" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+  <script>
+    const params=new URLSearchParams(location.search);
+    if(params.has('embed')){
+      document.documentElement.classList.add('embedded');
+      const reportHeight=()=>window.parent.postMessage({type:'xtractor-hl-height',height:document.documentElement.scrollHeight},'*');
+      new ResizeObserver(reportHeight).observe(document.documentElement);
+      window.addEventListener('load',reportHeight);
+    }
+    const tbody=document.querySelector('#rows');
+    const status=document.querySelector('#status');
+    const fields=[
+      ['fechaInicial','date','F. Inicial'],['fechaFinal','date','F. Final'],['salario','text','Salario'],
+      ['semanas','text','Semanas'],['totalSemanas','text','Tot_Semana'],['diasIniciales','text','Dias_Ini'],
+      ['diasFinales','text','Dias_Finales'],['ipc','text','IPC']
+    ];
+    function numeric(value){const parsed=Number(String(value??'').trim().replace(/\s/g,'').replace(',','.'));return Number.isFinite(parsed)?parsed:null;}
+    function addRow(data={}){
+      const tr=document.createElement('tr');
+      for(const [key,type,label] of fields){
+        const td=document.createElement('td'),input=document.createElement('input');
+        input.type=type;input.dataset.field=key;input.setAttribute('aria-label',label);
+        if(type==='text')input.inputMode='decimal';
+        if(key==='salario')input.classList.add('money');
+        input.value=data[key]??'';
+        if(['diasIniciales','diasFinales','totalSemanas'].includes(key)&&input.value!=='')input.dataset.manual='true';
+        td.append(input);tr.append(td);
+      }
+      const action=document.createElement('td');action.className='actions';
+      const remove=document.createElement('button');remove.type='button';remove.className='danger';remove.textContent='Quitar';remove.setAttribute('aria-label','Quitar registro');
+      remove.addEventListener('click',()=>{tr.remove();reportHeight();});action.append(remove);tr.append(action);
+      const weeks=tr.querySelector('[data-field="semanas"]'),total=tr.querySelector('[data-field="totalSemanas"]');
+      const days=tr.querySelector('[data-field="diasIniciales"]'),finalDays=tr.querySelector('[data-field="diasFinales"]');
+      weeks.addEventListener('input',()=>{
+        if(!total.dataset.manual)total.value=weeks.value;
+        const value=numeric(weeks.value);if(!days.dataset.manual)days.value=value===null?'':String(Math.round(value*7));
+        const totalValue=numeric(total.value);if(!finalDays.dataset.manual)finalDays.value=totalValue===null?'':String(Math.round(totalValue*7));
+      });
+      total.addEventListener('input',()=>{
+        total.dataset.manual='true';const value=numeric(total.value);
+        if(!finalDays.dataset.manual)finalDays.value=value===null?'':String(Math.round(value*7));
+      });
+      days.addEventListener('input',()=>{days.dataset.manual=days.value?'true':'';});
+      finalDays.addEventListener('input',()=>{finalDays.dataset.manual=finalDays.value?'true':'';});
+      tbody.append(tr);return tr;
+    }
+    function reportHeight(){if(params.has('embed'))window.parent.postMessage({type:'xtractor-hl-height',height:document.documentElement.scrollHeight},'*');}
+    function setStatus(message,error=false){status.textContent=message;status.classList.toggle('error',error);}
+    function serialize(){return [...tbody.rows].map(row=>Object.fromEntries(fields.map(([key])=>[key,row.querySelector(`[data-field="${key}"]`).value.trim()])));}
+    async function saveJson(){
+      const payload={format:'supension-cloud-liquidacion-temporal',version:1,createdAt:new Date().toISOString(),ipcRule:'IPC de diciembre del año inmediatamente anterior al periodo',registros:serialize()};
+      const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'});
+      try{
+        if(window.showSaveFilePicker){
+          const handle=await window.showSaveFilePicker({suggestedName:'liquidacion_temporal.json',types:[{description:'Archivo JSON',accept:{'application/json':['.json']}}]});
+          const writable=await handle.createWritable();await writable.write(blob);await writable.close();setStatus('JSON guardado en la ubicación seleccionada.');return;
+        }
+      }catch(error){if(error.name==='AbortError'){setStatus('Guardado cancelado.');return;}if(!['SecurityError','NotAllowedError'].includes(error.name)){setStatus(`No se pudo guardar el JSON: ${error.message}`,true);return;}}
+      const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='liquidacion_temporal.json';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);setStatus('Se descargó liquidacion_temporal.json.');
+    }
+    async function loadJson(file){
+      try{
+        const data=JSON.parse(await file.text());
+        if(data.format!=='supension-cloud-liquidacion-temporal'||!Array.isArray(data.registros))throw new Error('El archivo no tiene el formato de esta liquidación temporal.');
+        if(!data.registros.every(row=>row&&typeof row==='object'&&!Array.isArray(row)))throw new Error('El JSON contiene registros con formato inválido.');
+        tbody.replaceChildren();data.registros.forEach(addRow);if(!data.registros.length)addRow();
+        setStatus(`Se cargaron ${data.registros.length} registros desde ${file.name}.`);reportHeight();
+      }catch(error){setStatus(`No se pudo cargar el JSON: ${error.message}`,true);}
+    }
+    document.querySelector('#addRow').addEventListener('click',()=>{addRow();reportHeight();});
+    document.querySelector('#saveJson').addEventListener('click',saveJson);
+    document.querySelector('#loadJson').addEventListener('click',()=>document.querySelector('#jsonFile').click());
+    document.querySelector('#jsonFile').addEventListener('change',event=>{const file=event.target.files?.[0];if(file)loadJson(file);event.target.value='';});
+    window.addEventListener('message',event=>{
+      if(event.source!==window.parent)return;
+      if(event.data?.type==='xtractor-hl-theme')document.documentElement.dataset.theme=event.data.theme==='dark'?'dark':'light';
+    });
+    addRow();
+  </script>
+</body>
+</html>
