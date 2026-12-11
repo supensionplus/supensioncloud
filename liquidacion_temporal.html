@@ -29,7 +29,7 @@
     .review-item { color:var(--muted); font-size:13px; }
     .review-item strong { display:block; color:var(--ink); font-size:16px; }
     .review-warning { margin:8px 0 0; color:#986319; font-size:13px; }
-    .table-wrap { overflow:auto; border:1px solid var(--line); border-radius:11px; }
+    .table-wrap { max-height:65vh; overflow:auto; border:1px solid var(--line); border-radius:11px; }
     table { width:100%; min-width:950px; border-collapse:separate; border-spacing:0; }
     th { position:sticky; top:0; z-index:1; color:#fff; background:#f39142; font-size:13px; font-weight:700; text-align:left; padding:10px 9px; white-space:nowrap; }
     td { padding:6px; border-top:1px solid var(--line); background:var(--surface); }
@@ -42,25 +42,35 @@
     #status { min-height:22px; margin:10px 0 0; color:var(--muted); font-size:13px; }
     #status.error { color:var(--danger); }
     .small-note { margin:12px 0 0; color:var(--muted); font-size:12px; }
+    .toolbar-group { display:flex; flex-wrap:wrap; gap:9px; align-items:center; padding:10px 12px; border:1px solid var(--line); border-radius:10px; margin:12px 0; }
+    .toolbar-group strong { color:var(--muted); font-size:13px; margin-right:4px; }
+    .totals { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:14px 0; }
+    .total-card { border:1px solid var(--line); border-radius:10px; padding:12px 14px; background:var(--soft); color:var(--muted); font-size:13px; }
+    .total-card strong { display:block; color:var(--ink); font-size:20px; margin-top:3px; }
+    @media print { body,html { background:#fff!important; color:#111!important; } main { max-width:none; padding:0; } .card { border:0; box-shadow:none; padding:0; } .toolbar,.toolbar-group,.ipc-note,.small-note,#status,.actions { display:none!important; } .table-wrap { max-height:none; overflow:visible; border:0; } th { position:static; color:#111; background:#e7edf0!important; print-color-adjust:exact; } thead { display:table-header-group; } input { border:0!important; padding:2px!important; color:#111!important; background:transparent!important; } table { min-width:0; font-size:9pt; } td { padding:3px; } .review-card,.totals { break-inside:avoid; } }
     #jsonFile { display:none; }
     html.embedded body { background:transparent; }
     html.embedded main { padding:0; }
     html.embedded .card { border:0; border-radius:0; box-shadow:none; }
-    @media(max-width:620px) { main { padding:10px; } .toolbar button { flex:1 1 135px; } .ipc-note { font-size:13px; } }
+    @media(max-width:620px) { main { padding:10px; } .toolbar-group button { flex:1 1 135px; } .totals { grid-template-columns:repeat(2,minmax(0,1fr)); } .ipc-note { font-size:13px; } }
   </style>
 </head>
 <body>
   <main>
     <section class="card" aria-labelledby="title">
-      <div class="eyebrow">Liquidaciones · Espacio de trabajo</div>
-      <h1 id="title">Liquidación temporal</h1>
+      <div class="eyebrow">Liquidaciones · Base de historia laboral</div>
+      <h1 id="title">Historia laboral para liquidación</h1>
       <p class="intro">Al extraer una historia de Colpensiones, sus periodos quedan preparados aquí para revisión. El resumen de semanas se coteja con los periodos incorporados. También puedes registrar periodos y guardar o cargar el avance como JSON.</p>
-      <div class="toolbar">
+      <div class="toolbar-group" aria-label="Acciones de la tabla"><strong>Registros</strong>
         <button id="addRow" type="button">＋ Agregar registro</button>
         <button id="importPrepared" class="secondary" type="button" hidden>Incorporar registros de Colpensiones</button>
         <button id="refreshIpc" class="secondary" type="button">Actualizar IPC</button>
         <button id="loadIpcCsv" class="secondary" type="button">Cargar CSV IPC</button>
         <input id="ipcFile" type="file" accept=".csv,text/csv" hidden>
+        <button id="print" class="secondary" type="button">Imprimir</button>
+        <button id="exportExcel" class="secondary" type="button">Exportar Excel (.xls)</button>
+      </div>
+      <div class="toolbar-group" aria-label="Archivo local"><strong>Guardar o recuperar en este PC</strong>
         <button id="saveJson" type="button">Guardar a JSON</button>
         <button id="loadJson" class="secondary" type="button">Cargar JSON</button>
         <input id="jsonFile" type="file" accept="application/json,.json">
@@ -76,7 +86,8 @@
           <tbody id="rows"></tbody>
         </table>
       </div>
-      <p class="small-note">Los días se sugieren como semanas × 7, redondeados al entero más cercano. Puedes escribir los días originales del documento para conservarlos, por ejemplo, en periodos anteriores a 1995. Esta primera versión guarda los datos en un archivo JSON que eliges dónde conservar.</p>
+      <div class="totals" aria-label="Subtotales"><div class="total-card">Semanas<strong id="sumWeeks">0,00</strong></div><div class="total-card">Total semanas<strong id="sumTotalWeeks">0,00</strong></div><div class="total-card">Días iniciales<strong id="sumInitialDays">0</strong></div><div class="total-card">Días finales<strong id="sumFinalDays">0</strong></div></div>
+      <p class="small-note">Los encabezados quedan fijos mientras recorres los registros. Los días se sugieren como semanas × 7, redondeados al entero más cercano. El JSON se guarda como archivo local en la ubicación que elijas; cargarlo recupera ese avance en este navegador.</p>
       <p id="status" role="status" aria-live="polite"></p>
     </section>
   </main>
@@ -106,6 +117,13 @@
       ['diasFinales','text','Dias_Finales'],['ipc','text','IPC']
     ];
     function numeric(value){const parsed=Number(String(value??'').trim().replace(/\s/g,'').replace(',','.'));return Number.isFinite(parsed)?parsed:null;}
+    function updateTotals(){
+      const total=key=>[...tbody.rows].reduce((sum,row)=>sum+(numeric(row.querySelector(`[data-field="${key}"]`)?.value)||0),0);
+      document.querySelector('#sumWeeks').textContent=total('semanas').toFixed(2).replace('.',',');
+      document.querySelector('#sumTotalWeeks').textContent=total('totalSemanas').toFixed(2).replace('.',',');
+      document.querySelector('#sumInitialDays').textContent=String(Math.round(total('diasIniciales')));
+      document.querySelector('#sumFinalDays').textContent=String(Math.round(total('diasFinales')));
+    }
     function addRow(data={}){
       const tr=document.createElement('tr');
       tr.dataset.source=String(data.source||'');
@@ -120,7 +138,7 @@
       }
       const action=document.createElement('td');action.className='actions';
       const remove=document.createElement('button');remove.type='button';remove.className='danger';remove.textContent='Quitar';remove.setAttribute('aria-label','Quitar registro');
-      remove.addEventListener('click',()=>{tr.remove();persistDraft();reportHeight();});action.append(remove);tr.append(action);
+      remove.addEventListener('click',()=>{tr.remove();persistDraft();updateTotals();reportHeight();});action.append(remove);tr.append(action);
       const weeks=tr.querySelector('[data-field="semanas"]'),total=tr.querySelector('[data-field="totalSemanas"]');
       const days=tr.querySelector('[data-field="diasIniciales"]'),finalDays=tr.querySelector('[data-field="diasFinales"]');
       weeks.addEventListener('input',()=>{
@@ -134,7 +152,7 @@
       });
       days.addEventListener('input',()=>{days.dataset.manual=days.value?'true':'';});
       finalDays.addEventListener('input',()=>{finalDays.dataset.manual=finalDays.value?'true':'';});
-      tbody.append(tr);return tr;
+      tbody.append(tr);updateTotals();return tr;
     }
     function reportHeight(){if(params.has('embed'))window.parent.postMessage({type:'xtractor-hl-height',height:document.documentElement.scrollHeight},'*');}
     function setStatus(message,error=false){status.textContent=message;status.classList.toggle('error',error);}
@@ -143,13 +161,13 @@
       if(!summary){historyCheck.classList.remove('show');return;}
       const reported=parseLooseNumber(summary.reportedWeeks),captured=Number(summary.capturedWeeks),delta=reported===null?null:reported-captured;
       const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-      const clientEntries=Object.entries(summary.client||{}).filter(([,value])=>value);
+      const clientEntries=Object.entries(summary.client||{}).filter(([label,value])=>value&&!/correo/i.test(label));
       historyCheck.innerHTML=`<h2>Datos del afiliado · Historia laboral</h2><div class="review-grid">${clientEntries.map(([label,value])=>`<div class="review-item">${esc(label)}<strong>${esc(value)}</strong></div>`).join('')}<div class="review-item">Fecha de impresión<strong>${esc(summary.reportDate||'No identificada')}</strong></div><div class="review-item">Semanas reportadas en historia<strong>${reported===null?'No identificadas':reported.toFixed(2).replace('.',',')}</strong></div><div class="review-item">Semanas sumadas en los registros cargados<strong>${Number.isFinite(captured)?captured.toFixed(2).replace('.',','):'—'}</strong></div><div class="review-item">Diferencia (reportadas − cargadas)<strong>${delta===null?'—':delta.toFixed(2).replace('.',',')}</strong></div></div><p class="review-warning">La diferencia es una señal para revisar los archivos incluidos (1b, 2b y 3b) y posibles periodos coincidentes; no ajusta ni modifica los registros.</p>`;
       historyCheck.classList.add('show');
     }
     function renderResolution(){
       try{const data=JSON.parse(localStorage.getItem(resolutionKey)||'null');if(data?.format!=='supension-cloud-colpensiones-resolution'){resolutionSummary.classList.remove('show');return;}
-        const labels=[['Afiliado',data.afiliado],['Cédula',data.cedula],['Resolución',data.numero],['Fecha',data.fecha],['Radicado',data.radicado],['Semanas reconocidas',data.semanasReconocidas],['IBL',data.ibl],['Tasa de reemplazo',data.tasaReemplazo],['Mesada',data.valorMesada],['Primera mesada',data.fechaPrimeraMesada],['Normas',data.normaAplicada]];
+        const labels=[['Afiliado',data.afiliado],['Cédula',data.cedula],['Tipo de liquidación / prestación',data.tipoLiquidacion],['Resolución',data.numero],['Fecha',data.fecha],['Radicado',data.radicado],['Semanas reconocidas',data.semanasReconocidas],['IBL',data.ibl],['Tasa de reemplazo',data.tasaReemplazo],['Mesada consignada en el acto',data.valorMesada],['Primera mesada',data.fechaPrimeraMesada],['Normas',data.normaAplicada]];
         const esc=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
         resolutionSummary.innerHTML=`<h2>Acto administrativo guardado</h2><div class="review-grid">${labels.filter(([,v])=>v).map(([label,value])=>`<div class="review-item">${label}<strong>${esc(value)}</strong></div>`).join('')}</div>`;resolutionSummary.classList.add('show');
       }catch{resolutionSummary.classList.remove('show');}
@@ -206,6 +224,20 @@
       }catch(error){if(error.name==='AbortError'){setStatus('Guardado cancelado.');return;}if(!['SecurityError','NotAllowedError'].includes(error.name)){setStatus(`No se pudo guardar el JSON: ${error.message}`,true);return;}}
       const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='liquidacion_temporal.json';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);setStatus('Se descargó liquidacion_temporal.json.');
     }
+    async function exportExcel(){
+      const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+      const rows=serialize(),summary=JSON.parse(localStorage.getItem(summaryKey)||'null'),resolution=JSON.parse(localStorage.getItem(resolutionKey)||'null');
+      const info=[...Object.entries(summary?.client||{}).filter(([label])=>!/correo/i.test(label)),['Semanas reportadas en historia',summary?.reportedWeeks||''],['Semanas sumadas de registros',summary?.capturedWeeks??''],['Diferencia',parseLooseNumber(summary?.reportedWeeks)===null?'':(parseLooseNumber(summary.reportedWeeks)-Number(summary.capturedWeeks||0)).toFixed(2)]];
+      if(resolution)info.push(...[['Tipo de liquidación / prestación',resolution.tipoLiquidacion],['Resolución',resolution.numero],['Fecha del acto',resolution.fecha],['Radicado',resolution.radicado],['Semanas reconocidas',resolution.semanasReconocidas],['IBL',resolution.ibl],['Tasa de reemplazo',resolution.tasaReemplazo],['Valor mesada (acto)',resolution.valorMesada],['Fecha primera mesada',resolution.fechaPrimeraMesada],['Normas aplicadas',resolution.normaAplicada]]);
+      const infoHtml=info.filter(([,value])=>value!==undefined&&value!=='').map(([label,value])=>`<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`).join('');
+      const headings=['F. Inicial','F. Final','Salario','Semanas','Tot_Semana','Dias_Ini','Dias_Finales','IPC'];
+      const detailHtml=rows.map(row=>`<tr>${['fechaInicial','fechaFinal','salario','semanas','totalSemanas','diasIniciales','diasFinales','ipc'].map(key=>`<td>${esc(row[key])}</td>`).join('')}</tr>`).join('');
+      const html=`<!doctype html><html><head><meta charset="utf-8"><style>body{font:11pt Arial}table{border-collapse:collapse;margin-bottom:18px}th,td{border:1px solid #9aa;padding:5px 8px}th{background:#dbe8e9;text-align:left}h1{font-size:16pt}</style></head><body><h1>Supension Cloud · Historia laboral y liquidación temporal</h1><table>${infoHtml}</table><table><thead><tr>${headings.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${detailHtml}</tbody><tfoot><tr><th>Subtotal</th><td></td><td></td><td>${esc(document.querySelector('#sumWeeks').textContent)}</td><td>${esc(document.querySelector('#sumTotalWeeks').textContent)}</td><td>${esc(document.querySelector('#sumInitialDays').textContent)}</td><td>${esc(document.querySelector('#sumFinalDays').textContent)}</td><td></td></tr></tfoot></table></body></html>`;
+      const blob=new Blob(['\ufeff',html],{type:'application/vnd.ms-excel;charset=utf-8'});
+      try{if(window.showSaveFilePicker){const handle=await window.showSaveFilePicker({suggestedName:'historia_liquidacion.xls',types:[{description:'Libro compatible con Excel',accept:{'application/vnd.ms-excel':['.xls']}}]});const writable=await handle.createWritable();await writable.write(blob);await writable.close();setStatus('Archivo Excel guardado en la ubicación seleccionada.');return;}}
+      catch(error){if(error.name==='AbortError'){setStatus('Exportación cancelada.');return;}if(!['SecurityError','NotAllowedError'].includes(error.name)){setStatus(`No se pudo exportar a Excel: ${error.message}`,true);return;}}
+      const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='historia_liquidacion.xls';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);setStatus('Se descargó el archivo compatible con Excel (.xls).');
+    }
     async function loadJson(file){
       try{
         const data=JSON.parse(await file.text());
@@ -215,21 +247,23 @@
         setStatus(`Se cargaron ${data.registros.length} registros desde ${file.name}.`);reportHeight();
       }catch(error){setStatus(`No se pudo cargar el JSON: ${error.message}`,true);}
     }
-    document.querySelector('#addRow').addEventListener('click',()=>{addRow();reportHeight();});
+    document.querySelector('#addRow').addEventListener('click',()=>{addRow();updateTotals();reportHeight();});
     importButton.addEventListener('click',()=>{
       if(!pendingPayload)return;
-      pendingPayload.records.forEach(addRow);if(pendingPayload.historySummary){try{localStorage.setItem(summaryKey,JSON.stringify(pendingPayload.historySummary));}catch{}renderHistorySummary(pendingPayload.historySummary);}applyIpcToRows();persistDraft();setStatus(`Se incorporaron ${pendingPayload.records.length} registros de Colpensiones a la tabla.`);
+      pendingPayload.records.forEach(addRow);if(pendingPayload.historySummary){try{localStorage.setItem(summaryKey,JSON.stringify(pendingPayload.historySummary));}catch{}renderHistorySummary(pendingPayload.historySummary);}applyIpcToRows();updateTotals();persistDraft();setStatus(`Se incorporaron ${pendingPayload.records.length} registros de Colpensiones a la tabla.`);
       const id=pendingPayload.id;pendingPayload=null;importButton.hidden=true;acknowledgeImport(id);reportHeight();
     });
     document.querySelector('#saveJson').addEventListener('click',saveJson);
+    document.querySelector('#print').addEventListener('click',()=>window.print());
+    document.querySelector('#exportExcel').addEventListener('click',exportExcel);
     document.querySelector('#loadJson').addEventListener('click',()=>document.querySelector('#jsonFile').click());
     document.querySelector('#jsonFile').addEventListener('change',event=>{const file=event.target.files?.[0];if(file)loadJson(file);event.target.value='';});
     document.querySelector('#refreshIpc').addEventListener('click',async()=>{setStatus('Consultando la hoja pública de IPC…');try{const response=await fetch(ipcCsvUrl,{cache:'no-store'});if(!response.ok)throw Error(`La hoja respondió ${response.status}.`);const count=ingestIpcCsv(await response.text());setStatus(`IPC actualizado desde la hoja publicada (${count} meses). Se aplicó el dato de diciembre del año anterior a cada periodo.`);}catch(error){setStatus(`No se pudo consultar la hoja IPC: ${error.message}. Puedes cargar el CSV descargado desde Google Sheets.`,true);}});
     document.querySelector('#loadIpcCsv').addEventListener('click',()=>document.querySelector('#ipcFile').click());
     document.querySelector('#ipcFile').addEventListener('change',async event=>{const file=event.target.files?.[0];if(file)try{const count=ingestIpcCsv(await file.text());setStatus(`Se importaron ${count} meses de IPC y se actualizaron las filas.`);}catch(error){setStatus(error.message,true)}event.target.value='';});
-    tbody.addEventListener('input',persistDraft);
+    tbody.addEventListener('input',()=>{persistDraft();updateTotals();});
     tbody.addEventListener('input',event=>{if(event.target.matches('[data-field="ipc"]'))event.target.dataset.manual=event.target.value?'true':'';});
-    tbody.addEventListener('change',event=>{if(event.target.matches('[data-field="fechaInicial"]'))applyIpcToRows();});
+    tbody.addEventListener('change',event=>{if(event.target.matches('[data-field="fechaInicial"]')){applyIpcToRows();persistDraft();}});
     window.addEventListener('message',event=>{
       if(event.source!==window.parent)return;
       if(event.data?.type==='xtractor-hl-theme')document.documentElement.dataset.theme=event.data.theme==='dark'?'dark':'light';
@@ -240,6 +274,7 @@
     try{renderHistorySummary(JSON.parse(localStorage.getItem(summaryKey)||'null'));}catch{}
     renderResolution();
     if(!restored)addRow();
+    updateTotals();
     applyIpcToRows();
     try{receivePreparedPayload(JSON.parse(localStorage.getItem(pendingKey)||'null'));}catch{}
     if(!Object.keys(ipcByMonth).length){fetch(ipcCsvUrl,{cache:'no-store'}).then(response=>{if(!response.ok)throw Error('IPC no disponible');return response.text();}).then(text=>{const count=ingestIpcCsv(text);if(count&&[...tbody.rows].some(row=>row.querySelector('[data-field="fechaInicial"]').value))setStatus(`IPC mensual cargado (${count} meses) y aplicado según la regla de diciembre del año anterior.`);}).catch(()=>{});}

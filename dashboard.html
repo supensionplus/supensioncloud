@@ -311,19 +311,19 @@
         return;
       }
       if(currentModule==='historias'&&currentSubmenu==='Colpensiones'){
-        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>Colpensiones</h1><p>Selecciona una historia laboral unificada para generar y revisar los archivos de extracción.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_historia_laboral.html?embed=1&amp;rev=06" title="Extractor de historia laboral de Colpensiones"></iframe>`;
+        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>Colpensiones</h1><p>Selecciona una historia laboral unificada para generar y revisar los archivos de extracción.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_historia_laboral.html?embed=1&amp;rev=07" title="Extractor de historia laboral de Colpensiones"></iframe>`;
         const frame=document.querySelector('#extractorFrame');
         frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:document.documentElement.dataset.theme||'light'},'*'));
         return;
       }
       if(currentModule==='historias'&&currentSubmenu==='Resolución Colpensiones'){
-        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL · Documento opcional</div><h1>Resolución Colpensiones</h1><p>Carga el acto administrativo para extraer y revisar los datos del reconocimiento. Si el caso no tiene resolución o no es reliquidación, puedes omitir este módulo.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_resolucion_colpensiones.html?embed=1&amp;rev=01" title="Extractor de resolución de Colpensiones"></iframe>`;
+        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL · Documento opcional</div><h1>Resolución Colpensiones</h1><p>Carga el acto administrativo para extraer y revisar los datos del reconocimiento. Si el caso no tiene resolución o no es reliquidación, puedes omitir este módulo.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_resolucion_colpensiones.html?embed=1&amp;rev=03" title="Extractor de resolución de Colpensiones"></iframe>`;
         const frame=document.querySelector('#extractorFrame');
         frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:document.documentElement.dataset.theme||'light'},'*'));
         return;
       }
       if(currentModule==='liquidaciones'&&currentSubmenu==='Pensión de vejez'){
-        moduleView.innerHTML=`<div class="module-eyebrow">Liquidaciones</div><h1>Liquidación temporal</h1><p>Registra periodos y conserva el avance en un archivo JSON para continuar después.</p><iframe id="extractorFrame" class="extractor-frame" src="liquidacion_temporal.html?embed=1&amp;rev=03" title="Liquidación temporal"></iframe>`;
+        moduleView.innerHTML=`<div class="module-eyebrow">Liquidaciones · Base de historia laboral</div><h1>Historia laboral para liquidación</h1><p>Revisa los periodos, las semanas reportadas, los datos opcionales de la resolución y los IPC. Guarda o carga el avance mediante archivos locales JSON.</p><iframe id="extractorFrame" class="extractor-frame" src="liquidacion_temporal.html?embed=1&amp;rev=05" title="Historia laboral para liquidación"></iframe>`;
         const frame=document.querySelector('#extractorFrame');
         frame.addEventListener('load',()=>{
           frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:document.documentElement.dataset.theme||'light'},'*');
