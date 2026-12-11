@@ -311,7 +311,7 @@
         return;
       }
       if(currentModule==='historias'&&currentSubmenu==='Colpensiones'){
-        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>Colpensiones</h1><p>Selecciona una historia laboral unificada para generar y revisar los archivos de extracción.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_historia_laboral.html?embed=1&amp;rev=07" title="Extractor de historia laboral de Colpensiones"></iframe>`;
+        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>Colpensiones</h1><p>Selecciona una historia laboral unificada para generar y revisar los archivos de extracción.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_historia_laboral.html?embed=1&amp;rev=08" title="Extractor de historia laboral de Colpensiones"></iframe>`;
         const frame=document.querySelector('#extractorFrame');
         frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:document.documentElement.dataset.theme||'light'},'*'));
         return;
@@ -323,7 +323,7 @@
         return;
       }
       if(currentModule==='liquidaciones'&&currentSubmenu==='Pensión de vejez'){
-        moduleView.innerHTML=`<div class="module-eyebrow">Liquidaciones · Base de historia laboral</div><h1>Historia laboral para liquidación</h1><p>Revisa los periodos, las semanas reportadas, los datos opcionales de la resolución y los IPC. Guarda o carga el avance mediante archivos locales JSON.</p><iframe id="extractorFrame" class="extractor-frame" src="liquidacion_temporal.html?embed=1&amp;rev=05" title="Historia laboral para liquidación"></iframe>`;
+        moduleView.innerHTML=`<div class="module-eyebrow">Liquidaciones · Base de historia laboral</div><h1>Historia laboral para liquidación</h1><p>Revisa los periodos, las semanas reportadas, los datos opcionales de la resolución y los IPC. Guarda o carga el avance mediante archivos locales JSON.</p><iframe id="extractorFrame" class="extractor-frame" src="liquidacion_temporal.html?embed=1&amp;rev=06" title="Historia laboral para liquidación"></iframe>`;
         const frame=document.querySelector('#extractorFrame');
         frame.addEventListener('load',()=>{
           frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:document.documentElement.dataset.theme||'light'},'*');
@@ -364,6 +364,12 @@
       if(frame&&event.source===frame.contentWindow&&event.data?.type==='xtractor-hl-liquidation-consumed'&&event.data.id===pendingColpensionesLiquidation?.id){
         pendingColpensionesLiquidation=null;
         try { localStorage.removeItem('supension-cloud-colpensiones-liquidation-pending'); } catch {}
+        return;
+      }
+      if(frame&&event.source===frame.contentWindow&&event.data?.type==='xtractor-hl-liquidation-reset'){
+        pendingColpensionesLiquidation=null;
+        try { localStorage.removeItem('supension-cloud-colpensiones-liquidation-pending'); } catch {}
+        showToast('Liquidación nueva: se limpió la extracción pendiente de Colpensiones.');
         return;
       }
       if(frame&&event.source===frame.contentWindow&&event.data?.type==='xtractor-hl-height'&&Number.isFinite(event.data.height)){

@@ -279,28 +279,29 @@
       if(!parsed)return '';
       return `${parsed.getFullYear()}-${String(parsed.getMonth()+1).padStart(2,'0')}-${String(parsed.getDate()).padStart(2,'0')}`;
     }
-    function liquidationRecord(desde,hasta,salario,semanas,totalSemanas,diasIniciales,diasFinales,source) {
+    function liquidationRecord(desde,hasta,salario,semanas,licencias,simultaneas,totalSemanas,diasIniciales,diasFinales,source) {
       return {
         fechaInicial:isoDate(desde),fechaFinal:isoDate(hasta),salario:String(salario).replace(/\$/g,'').trim(),
-        semanas:String(semanas),totalSemanas:String(totalSemanas),diasIniciales:String(diasIniciales),
+        semanas:String(semanas),licencias:String(licencias||'0'),simultaneas:String(simultaneas||'0'),totalSemanas:String(totalSemanas),diasIniciales:String(diasIniciales),
         diasFinales:String(diasFinales),ipc:'',source
       };
     }
     function prepareLiquidationRows(rows1,pre1995Data,publicData) {
       const prepared=[];
       for(const row of rows1) {
-        const semanas=localeNumber(row[3]),totalSemanas=localeNumber(row[6]);
-        prepared.push(liquidationRecord(row[0],row[1],row[2],row[3],row[6],Math.round(semanas*7),Math.round(totalSemanas*7),'1b.txt'));
+        const semanas=localeNumber(row[3]),licencias=row[4]||'0,00',simultaneas=row[5]||'0,00',totalSemanas=row[6]||String(semanas);
+        prepared.push(liquidationRecord(row[0],row[1],row[2],row[3],licencias,simultaneas,totalSemanas,Math.round(semanas*7),Math.round(localeNumber(totalSemanas)*7),'1b.txt'));
       }
       for(const record of pre1995Data) {
         const row=record.txt;
-        prepared.push(liquidationRecord(row[1],row[2],row[3],row[4],row[7],record.days,record.days,'2b.txt'));
+        prepared.push(liquidationRecord(row[1],row[2],row[3],row[4],row[5],row[6],row[7],record.days,record.days,'2b.txt'));
       }
       for(const record of publicData) {
         const row=record.txt;
-        prepared.push(liquidationRecord(row[1],row[2],row[3],row[4],row[7],record.days,record.days,'3b.txt'));
+        prepared.push(liquidationRecord(row[1],row[2],row[3],row[4],row[5],row[6],row[7],record.days,record.days,'3b.txt'));
       }
-      return prepared;
+      const dateKey=value=>{const parsed=parseDate(value);return parsed?parsed.getTime():Number.MAX_SAFE_INTEGER;};
+      return prepared.sort((a,b)=>dateKey(a.fechaInicial)-dateKey(b.fechaInicial)||dateKey(a.fechaFinal)-dateKey(b.fechaFinal));
     }
     function openPreview(file) {
       activeFile=file; modalTitle.textContent=file.name; modalText.textContent=file.text; document.querySelector('#downloadFileName').value=file.name; downloadStatus.textContent=''; downloadStatus.className='download-status';
@@ -460,7 +461,10 @@
       if(parts.length!==3) { setStatus('Primero carga un PDF para generar 1b.txt, 2b.txt y 3b.txt.','error'); return; }
       if(!window.confirm('¿Está seguro? Se combinarán 1b.txt, 2b.txt y 3b.txt en un solo 1.txt.')) return;
       const headers=['F_DESDE','F_HASTA','SALARIO','SEMANAS','LICENCIAS','SIMULTANEAS','TOTAL_SEMANAS'];
-      const combinedRows=parts.flatMap(file=>file.tableRows||[]);
+      const combinedRows=parts.flatMap(file=>file.tableRows||[]).sort((a,b)=>{
+        const key=value=>{const date=parseDate(value);return date?date.getTime():Number.MAX_SAFE_INTEGER;};
+        return key(a[0])-key(b[0])||key(a[1])-key(b[1]);
+      });
       const file={name:'1.txt',text:makeText(combinedRows.map(row=>row.join(' '))),rows:combinedRows.length,tableRows:combinedRows};
       generatedFiles=generatedFiles.filter(item=>item.name!=='1.txt');
       generatedFiles.push(file); showFiles(generatedFiles);

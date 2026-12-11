@@ -56,6 +56,12 @@
     out.ibl=ibl;
     out.tasaReemplazo=match(/(?:x|\*)\s*(\d{1,3}[,.]\d{1,2})\s*%?/i)||match(/(\d{1,3}[,.]\d{1,2})\s*%\s*(?:de\s*)?(?:reemplazo|liquidacion)/i);
     out.valorMesada=match(/valor\s+mesada(?:\s+de\s+\d{4})?\s*[:=]?\s*\$?\s*([\d.,]+)/i)||match(/pension\s+mensual\s*\$?\s*([\d.,]+)/i);
+    if(!out.valorMesada){
+      // En algunas resoluciones la mesada aparece como el resultado literal
+      // de la operación IBL × tasa = valor. Se captura después del «=»;
+      // nunca se vuelve a calcular multiplicando IBL por tasa.
+      out.valorMesada=match(/\bibl\s*[:=]?\s*\$?\s*[\d.,]+\s*(?:x|\*)\s*[\d.,]+\s*=\s*\$?\s*([\d.,]+)/i);
+    }
     out.fechaPrimeraMesada=match(/(?:primera\s+mesada|efectividad\s+de\s+la\s+pension|a\s+partir\s+del)\s*[:.]?\s*(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}|\d{1,2}\s+de\s+[a-z]+\s+de\s+\d{4})/i);
     const norms=[...clean.matchAll(/(?:ley|decreto|sentencias?)\s*(?:no\.?\s*)?(?:sl)?\s*\d{1,5}(?:\s+de\s+|\s*\/\s*)?\d{2,4}/gi)].map(m=>m[0]);
     if(/c\.?\s*p\.?\s*a\.?\s*c\.?\s*a\.?/i.test(clean))norms.push('C.P.A.C.A.');
