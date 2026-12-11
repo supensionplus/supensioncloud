@@ -417,6 +417,12 @@
         // Solo se exige identificar al afiliado para aceptar la extracción.
         if(!client.length) throw new Error('Reconocí el reporte de Colpensiones, pero no pude leer los datos del afiliado. El PDF podría ser una imagen sin texto seleccionable o usar una versión de diseño diferente.');
         const issued=reportDate(pages[0]||[]);
+        const reportedTotalRow=pages.flat().find(row=>row.items.some(item=>item.s.toUpperCase().includes('TOTAL SEMANAS COTIZADAS:')));
+        const reportedWeeks=reportedTotalRow?.items.map(item=>item.s).join(' ').match(/TOTAL\s+SEMANAS\s+COTIZADAS:\s*([\d.,]+)/i)?.[1]||'';
+        const lastContribution=[...employerRows,...pre1995Data.map(record=>record.txt),...publicData.map(record=>record.txt)].map(row=>({date:parseDate(row[2]),text:row[2]})).filter(item=>item.date).sort((a,b)=>b.date-a.date)[0]?.text||'';
+        if(issued&&issued!=='No identificada')client.push(['Fecha de impresión',issued]);
+        if(reportedWeeks)client.push(['Semanas totales reportadas',reportedWeeks]);
+        if(lastContribution)client.push(['Última cotización reportada',lastContribution]);
         const file0=[`HISTORIA LABORAL COLPENSIONES - DATOS DEL CLIENTE`,`Fecha del reporte: ${issued}`,'',...table(['Descripción','Valor'],client,':')];
         const columns=['F_DESDE','F_HASTA','SALARIO','SEMANAS','LICENCIAS','SIMULTANEAS','TOTAL_SEMANAS'];
         const normalizeRow=row=>row.slice(1).map(value=>String(value).replace(/\s+/g,''));
@@ -425,6 +431,11 @@
         const rows2=oldRows.map(normalizeRow).map(stripCurrency);
         const rows3=publicRows.map(normalizeRow).map(row=>row.map((value,index)=>index===2?value.replace(/\$/g,'').replace(/,/g,'.'):value));
         const liquidationRows=prepareLiquidationRows(rows1,pre1995Data,publicData);
+        // Resumen para cotejo en Liquidaciones: el valor oficial se lee del
+        // renglón TOTAL SEMANAS COTIZADAS y se compara con las semanas cargadas.
+        // Se muestra como verificación, no como corrección automática del reporte.
+        const capturedWeeks=liquidationRows.reduce((sum,row)=>sum+(localeNumber(row.totalSemanas)||0),0);
+        const historySummary={client:Object.fromEntries(client.map(([label,value])=>[label,value])),reportedWeeks,capturedWeeks:Number(capturedWeeks.toFixed(2)),fileName:file.name,reportDate:issued};
         const outputs=[
           {name:'0.txt',text:makeText(file0),rows:client.length},
           {name:'1b.txt',text:makeText([`RESUMEN DESDE 1995 · ${issued}`,'',...spaceTable(columns,rows1)]),rows:rows1.length,tableRows:rows1},
@@ -433,7 +444,7 @@
         ];
         generatedFiles=outputs;
         if(liquidationRows.length){
-          const liquidationPayload={id:`${Date.now()}-${Math.random().toString(36).slice(2,10)}`,source:'Colpensiones',fileName:file.name,createdAt:new Date().toISOString(),records:liquidationRows};
+          const liquidationPayload={id:`${Date.now()}-${Math.random().toString(36).slice(2,10)}`,source:'Colpensiones',fileName:file.name,createdAt:new Date().toISOString(),historySummary,records:liquidationRows};
           try { localStorage.setItem('supension-cloud-colpensiones-liquidation-pending',JSON.stringify(liquidationPayload)); } catch {}
           if(window.parent!==window) window.parent.postMessage({type:'xtractor-hl-liquidation-ready',payload:liquidationPayload},'*');
         }

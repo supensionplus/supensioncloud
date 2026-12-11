@@ -246,7 +246,7 @@
         {id:'expedientes',label:'Expedientes',icon:'▤',sub:['Todos los expedientes','En curso','Archivados'],description:'Organización de casos y documentos de cada cliente.'}
       ]},
       {title:'Herramientas pensionales',items:[
-        {id:'historias',label:'Xtractor HL',icon:'▧',sub:['Colpensiones','Porvenir 01','Porvenir 02','Proteccion','Colfondos','Skandia'],description:'Herramientas para cargar y extraer historias laborales de cada administradora pensional.'},
+        {id:'historias',label:'Xtractor HL',icon:'▧',sub:['Colpensiones','Resolución Colpensiones','Porvenir 01','Porvenir 02','Proteccion','Colfondos','Skandia'],description:'Herramientas para cargar y extraer historias laborales de cada administradora pensional.'},
         {id:'liquidaciones',label:'Liquidaciones',icon:'∑',sub:['Pensión de vejez','Pensión de invalidez','Pensión de sobrevivientes','Indemnización sustitutiva'],description:'Herramientas para preparar y revisar liquidaciones pensionales.'},
         {id:'proyecciones',label:'Proyecciones',icon:'⌁',sub:['Proyección de mesada','Comparar escenarios','Simulador'],description:'Espacio para proyecciones y comparación de escenarios.'},
         {id:'tiempos',label:'Tiempos públicos',icon:'◷',sub:['Resumen de tiempos','Periodos públicos','CETIL'],description:'Revisión de periodos de servicio público y sus soportes.'},
@@ -285,7 +285,7 @@
     themeButton.addEventListener('click',()=>applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark'));
     function iconSvg(char){return `<span class="nav-icon" aria-hidden="true" style="display:grid;place-items:center;font-size:17px">${char}</span>`;}
     function renderNav(){
-      nav.innerHTML=GROUPS.map(group=>`<section class="nav-group"><h2 class="nav-heading">${group.title}</h2>${group.items.map(item=>`<button class="nav-item ${item.id===currentModule?'active':''}" type="button" data-module="${item.id}" ${item.id===currentModule?'aria-current="page"':''}>${iconSvg(item.icon)}<span>${item.label}</span>${item.id==='historias'?'<span class="nav-count">6</span>':''}</button>`).join('')}</section>`).join('');
+      nav.innerHTML=GROUPS.map(group=>`<section class="nav-group"><h2 class="nav-heading">${group.title}</h2>${group.items.map(item=>`<button class="nav-item ${item.id===currentModule?'active':''}" type="button" data-module="${item.id}" ${item.id===currentModule?'aria-current="page"':''}>${iconSvg(item.icon)}<span>${item.label}</span>${item.id==='historias'?'<span class="nav-count">7</span>':''}</button>`).join('')}</section>`).join('');
       nav.querySelectorAll('[data-module]').forEach(button=>button.addEventListener('click',()=>selectModule(button.dataset.module)));
     }
     function renderSubnav(){
@@ -311,13 +311,19 @@
         return;
       }
       if(currentModule==='historias'&&currentSubmenu==='Colpensiones'){
-        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>Colpensiones</h1><p>Selecciona una historia laboral unificada para generar y revisar los archivos de extracción.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_historia_laboral.html?embed=1&amp;rev=05" title="Extractor de historia laboral de Colpensiones"></iframe>`;
+        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>Colpensiones</h1><p>Selecciona una historia laboral unificada para generar y revisar los archivos de extracción.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_historia_laboral.html?embed=1&amp;rev=06" title="Extractor de historia laboral de Colpensiones"></iframe>`;
+        const frame=document.querySelector('#extractorFrame');
+        frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:document.documentElement.dataset.theme||'light'},'*'));
+        return;
+      }
+      if(currentModule==='historias'&&currentSubmenu==='Resolución Colpensiones'){
+        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL · Documento opcional</div><h1>Resolución Colpensiones</h1><p>Carga el acto administrativo para extraer y revisar los datos del reconocimiento. Si el caso no tiene resolución o no es reliquidación, puedes omitir este módulo.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_resolucion_colpensiones.html?embed=1&amp;rev=01" title="Extractor de resolución de Colpensiones"></iframe>`;
         const frame=document.querySelector('#extractorFrame');
         frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:document.documentElement.dataset.theme||'light'},'*'));
         return;
       }
       if(currentModule==='liquidaciones'&&currentSubmenu==='Pensión de vejez'){
-        moduleView.innerHTML=`<div class="module-eyebrow">Liquidaciones</div><h1>Liquidación temporal</h1><p>Registra periodos y conserva el avance en un archivo JSON para continuar después.</p><iframe id="extractorFrame" class="extractor-frame" src="liquidacion_temporal.html?embed=1&amp;rev=02" title="Liquidación temporal"></iframe>`;
+        moduleView.innerHTML=`<div class="module-eyebrow">Liquidaciones</div><h1>Liquidación temporal</h1><p>Registra periodos y conserva el avance en un archivo JSON para continuar después.</p><iframe id="extractorFrame" class="extractor-frame" src="liquidacion_temporal.html?embed=1&amp;rev=03" title="Liquidación temporal"></iframe>`;
         const frame=document.querySelector('#extractorFrame');
         frame.addEventListener('load',()=>{
           frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:document.documentElement.dataset.theme||'light'},'*');
@@ -343,6 +349,12 @@
     }
     window.addEventListener('message',event=>{
       const frame=document.querySelector('#extractorFrame');
+      if(frame&&event.source===frame.contentWindow&&event.data?.type==='xtractor-hl-resolution-updated'){
+        try{localStorage.setItem('supension-cloud-colpensiones-resolution',JSON.stringify(event.data.payload));}catch{}
+        frame.contentWindow.postMessage({type:'xtractor-hl-resolution-update',payload:event.data.payload},'*');
+        showToast('Los datos de la resolución quedaron disponibles para Liquidaciones.');
+        return;
+      }
       if(frame&&event.source===frame.contentWindow&&event.data?.type==='xtractor-hl-liquidation-ready'&&Array.isArray(event.data.payload?.records)){
         pendingColpensionesLiquidation=event.data.payload;
         try { localStorage.setItem('supension-cloud-colpensiones-liquidation-pending',JSON.stringify(pendingColpensionesLiquidation)); } catch {}

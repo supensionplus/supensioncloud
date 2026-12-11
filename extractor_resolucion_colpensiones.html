@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Resolución Colpensiones · Supension Cloud</title>
+  <style>
+    :root{color-scheme:light;--ink:#183344;--muted:#61798a;--line:#d8e3e9;--teal:#087e80;--pale:#f2f8f8;--surface:#fff;--soft:#f6f8fa;--danger:#a83b32}
+    html[data-theme="dark"]{color-scheme:dark;--ink:#e6edf4;--muted:#a8b8c7;--line:#35485b;--teal:#20aaa5;--pale:#172b35;--surface:#172638;--soft:#111e2d;--danger:#ffaaa1}
+    *{box-sizing:border-box}body{margin:0;background:#f3f6f7;color:var(--ink);font:16px/1.5 "Segoe UI",Arial,sans-serif}main{max-width:1050px;margin:0 auto;padding:22px}.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:clamp(16px,3vw,28px);box-shadow:0 12px 35px #1833440a}.eyebrow{color:var(--teal);font-weight:800;letter-spacing:.1em;text-transform:uppercase;font-size:12px}h1{margin:5px 0;font-size:clamp(24px,3vw,32px)}p{color:var(--muted)}.drop{display:block;text-align:center;padding:22px;border:2px dashed #9eb9bf;border-radius:12px;background:var(--pale);cursor:pointer}.drop strong{display:block;font-size:18px}.drop input{display:block;margin:12px auto 0;max-width:100%}.privacy,.hint{font-size:13px}.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}button{border:0;border-radius:9px;background:var(--teal);color:white;padding:10px 15px;font:inherit;font-weight:700;cursor:pointer}.secondary{background:transparent;color:var(--teal);border:1px solid var(--teal)}.status{padding:12px 14px;border-radius:10px;background:var(--soft);color:var(--muted);margin:14px 0}.status:empty{display:none}.status.error{color:var(--danger);background:#fff0ee}.status.success{color:#155e49;background:#eaf7f0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.field{display:grid;gap:5px}.field label{font-size:13px;font-weight:700;color:var(--muted)}.field input,.field textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px;color:var(--ink);background:var(--surface);font:inherit}.field textarea{min-height:80px;resize:vertical}.wide{grid-column:1/-1}.section-title{margin:22px 0 8px;font-size:18px}.metadata{font-size:13px;color:var(--muted)}html.embedded body{background:transparent}html.embedded main{padding:0}html.embedded .card{border:0;border-radius:0;box-shadow:none}@media(max-width:620px){main{padding:10px}.grid{grid-template-columns:1fr}.wide{grid-column:auto}}
+  </style>
+</head>
+<body>
+<main><section class="card">
+  <div class="eyebrow">Xtractor HL · documento opcional</div><h1>Extraer resolución de Colpensiones</h1>
+  <p>Carga el acto administrativo de reconocimiento o reliquidación. Se procesa en este navegador. Los datos detectados quedan editables para que puedas corregirlos antes de llevarlos a Liquidaciones.</p>
+  <label class="drop" for="pdf"><strong>Selecciona o arrastra aquí la resolución PDF</strong><span>Solo se requiere cuando el caso tiene acto administrativo.</span><input id="pdf" type="file" accept="application/pdf,.pdf"></label>
+  <p class="privacy">El PDF no se envía a un servidor. Si tiene contraseña, se te solicitará durante la lectura.</p><div id="status" class="status" role="status" aria-live="polite"></div>
+  <h2 class="section-title">Datos detectados · revisa y completa los campos</h2>
+  <div class="grid">
+    <div class="field"><label for="resolution">Resolución / decreto No.</label><input id="resolution" data-key="numero" placeholder="No identificado"></div>
+    <div class="field"><label for="date">Fecha del acto</label><input id="date" data-key="fecha" placeholder="No identificada"></div>
+    <div class="field"><label for="radicado">Radicado No.</label><input id="radicado" data-key="radicado" placeholder="No identificado"></div>
+    <div class="field"><label for="weeks">Semanas reconocidas</label><input id="weeks" data-key="semanasReconocidas" inputmode="decimal" placeholder="No identificadas"></div>
+    <div class="field"><label for="ibl">IBL</label><input id="ibl" data-key="ibl" placeholder="No identificado"></div>
+    <div class="field"><label for="rate">Tasa de reemplazo</label><input id="rate" data-key="tasaReemplazo" placeholder="No identificada"></div>
+    <div class="field"><label for="pension">Valor de mesada</label><input id="pension" data-key="valorMesada" placeholder="No identificado"></div>
+    <div class="field"><label for="firstPension">Fecha de primera mesada / efectividad</label><input id="firstPension" data-key="fechaPrimeraMesada" placeholder="No identificada"></div>
+    <div class="field wide"><label for="norms">Normas aplicadas</label><textarea id="norms" data-key="normaAplicada" placeholder="Leyes, decretos, sentencias, etc."></textarea></div>
+    <div class="field"><label for="affiliated">Afiliado (verificado del acto)</label><input id="affiliated" data-key="afiliado"></div>
+    <div class="field"><label for="idNumber">Cédula</label><input id="idNumber" data-key="cedula"></div>
+  </div>
+  <div class="toolbar"><button id="save" type="button">Guardar datos para Liquidaciones</button><button id="clear" class="secondary" type="button">Limpiar resolución</button></div>
+  <div id="savedInfo" class="metadata"></div>
+</section></main>
+<script type="module">
+  const params=new URLSearchParams(location.search),key='supension-cloud-colpensiones-resolution';
+  if(params.has('embed')){document.documentElement.classList.add('embedded');const resize=()=>parent.postMessage({type:'xtractor-hl-height',height:document.documentElement.scrollHeight},'*');new ResizeObserver(resize).observe(document.documentElement);addEventListener('load',resize)}
+  const status=document.querySelector('#status'),fileInput=document.querySelector('#pdf');
+  const version='5.6.205',cdn=`https://cdn.jsdelivr.net/npm/pdfjs-dist@${version}/build`;
+  const fields=[...document.querySelectorAll('[data-key]')];
+  function setStatus(text,kind=''){status.textContent=text;status.className=`status ${kind}`}
+  function fold(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim()}
+  function values(){return Object.fromEntries(fields.map(el=>[el.dataset.key,el.value.trim()]))}
+  function fill(data={}){fields.forEach(el=>el.value=data[el.dataset.key]||'')}
+  function detect(text){
+    const clean=fold(text),out={};
+    const match=(re)=>clean.match(re)?.[1]?.trim()||'';
+    out.radicado=match(/radicado\s*(?:no\.?|numero)?\s*[:.]?\s*([\w-]{5,})/i);
+    out.numero=match(/resolucion\s*(?:numero|no\.?)\s*[:.]?\s*(\d[\w-]*)/i);
+    out.fecha=match(/(?:fecha\s*(?:de\s*)?(?:la\s*)?resolucion|dada\s+en\s+bogota\s*,?\s*d\.?\s*c\.?\s*a)\s*[:.]?\s*(\d{1,2}\s+de\s+[a-z]+\s+de\s+\d{4}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4})/i);
+    out.semanasReconocidas=match(/(\d{2,5}(?:[.,]\d{1,2})?)\s*semanas\s*(?:progresivas|cotizadas|reconocidas)?/i);
+    const ibl=match(/\bibl\s*[:=]\s*\$?\s*([\d.,]+)/i)||match(/ibl\s*[:=]?\s*\$?\s*([\d.,]+)\s*x\s*[\d.,]+/i);
+    out.ibl=ibl;
+    out.tasaReemplazo=match(/(?:x|\*)\s*(\d{1,3}[,.]\d{1,2})\s*%?/i)||match(/(\d{1,3}[,.]\d{1,2})\s*%\s*(?:de\s*)?(?:reemplazo|liquidacion)/i);
+    out.valorMesada=match(/valor\s+mesada(?:\s+de\s+\d{4})?\s*[:=]?\s*\$?\s*([\d.,]+)/i)||match(/pension\s+mensual\s*\$?\s*([\d.,]+)/i);
+    out.fechaPrimeraMesada=match(/(?:primera\s+mesada|efectividad\s+de\s+la\s+pension|a\s+partir\s+del)\s*[:.]?\s*(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}|\d{1,2}\s+de\s+[a-z]+\s+de\s+\d{4})/i);
+    const norms=[...clean.matchAll(/(?:ley|decreto|sentencias?)\s*(?:no\.?\s*)?(?:sl)?\s*\d{1,5}(?:\s+de\s+|\s*\/\s*)?\d{2,4}/gi)].map(m=>m[0]);
+    if(/c\.?\s*p\.?\s*a\.?\s*c\.?\s*a\.?/i.test(clean))norms.push('C.P.A.C.A.');
+    out.normaAplicada=[...new Set(norms)].join('; ');
+    out.afiliado=match(/(?:senor\(a\)|senora|senor)\s+([A-Z][A-Z ]{5,60}),?\s+identificad/i)||match(/reconocer\s+una\s+pension.*?a\s+favor\s+de.*?\s+([A-Z][A-Z ]{5,60})/i);
+    out.cedula=match(/(?:cc\s*(?:no\.?|numero)?|cedula(?:\s+de\s+ciudadania)?\s*(?:no\.?|numero)?)\s*([\d.,]{6,})/i).replace(/[.,]/g,'');
+    return out;
+  }
+  async function parsePdf(file){
+    if(!file||file.size<10||!(/\.pdf$/i.test(file.name)||file.type==='application/pdf'))throw Error('Selecciona un archivo PDF válido.');
+    setStatus('Leyendo el acto administrativo…');
+    const pdfjs=await import(`${cdn}/pdf.min.mjs`);pdfjs.GlobalWorkerOptions.workerSrc=`${cdn}/pdf.worker.min.mjs`;
+    const task=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,verbosity:0});
+    task.onPassword=(update,reason)=>{const pw=prompt(reason===2?'La contraseña no es correcta. Inténtalo de nuevo:':'Este PDF está protegido. Escribe la contraseña para continuar:');if(pw===null){setStatus('Lectura cancelada.');task.destroy();return}update(pw)};
+    const pdf=await task.promise;let all='';
+    for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),content=await page.getTextContent();all+='\n'+content.items.map(item=>item.str).join(' ')}
+    const normalized=fold(all);
+    if(!/colpensiones|administradora colombiana de pensiones/i.test(normalized)||!/resoluci[oó]n|acto administrativo|reconocer una pensi[oó]n/i.test(normalized))throw Error('El PDF no parece ser una resolución o acto administrativo de Colpensiones.');
+    const data=detect(all);fill({...values(),...Object.fromEntries(Object.entries(data).filter(([,v])=>v))});
+    document.querySelector('#savedInfo').textContent=`Archivo leído: ${file.name} · ${pdf.numPages} páginas. Los campos vacíos no se pudieron identificar automáticamente; revísalos en el documento.`;
+    setStatus('Extracción terminada. Verifica los campos detectados y guarda los datos para Liquidaciones.','success');
+  }
+  document.querySelector('#save').addEventListener('click',()=>{const data={format:'supension-cloud-colpensiones-resolution',version:1,updatedAt:new Date().toISOString(),...values()};try{localStorage.setItem(key,JSON.stringify(data));if(parent!==window)parent.postMessage({type:'xtractor-hl-resolution-updated',payload:data},'*');setStatus('Datos guardados. Ya aparecerán en Liquidaciones de pensión de vejez.','success')}catch{setStatus('El navegador no permitió guardar los datos.','error')}});
+  document.querySelector('#clear').addEventListener('click',()=>{localStorage.removeItem(key);fill();setStatus('Se limpiaron los datos de la resolución.')});
+  fileInput.addEventListener('change',async e=>{try{await parsePdf(e.target.files?.[0])}catch(err){console.error(err);setStatus(err.message||'No se pudo leer el PDF.','error')}finally{e.target.value=''}});
+  try{const saved=JSON.parse(localStorage.getItem(key)||'null');if(saved?.format==='supension-cloud-colpensiones-resolution'){fill(saved);document.querySelector('#savedInfo').textContent=`Datos recuperados de la resolución guardada el ${new Date(saved.updatedAt).toLocaleString('es-CO')}.`}}catch{}
+  addEventListener('message',e=>{if(e.source===parent&&e.data?.type==='xtractor-hl-theme')document.documentElement.dataset.theme=e.data.theme==='dark'?'dark':'light'});
+</script>
+</body></html>

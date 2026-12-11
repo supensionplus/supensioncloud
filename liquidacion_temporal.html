@@ -22,6 +22,13 @@
     .danger { color:var(--danger); background:transparent; border:1px solid var(--line); padding:7px 10px; }
     .ipc-note { margin:12px 0; padding:12px 14px; border:1px solid #e5d8ad; border-radius:10px; color:#665323; background:#fff9e8; }
     html[data-theme="dark"] .ipc-note { color:#f2dfa5; border-color:#756137; background:#332c1e; }
+    .review-card { display:none; margin:12px 0; padding:14px 16px; border:1px solid var(--line); border-radius:11px; background:var(--soft); }
+    .review-card.show { display:block; }
+    .review-card h2 { margin:0 0 8px; font-size:16px; }
+    .review-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:8px 16px; }
+    .review-item { color:var(--muted); font-size:13px; }
+    .review-item strong { display:block; color:var(--ink); font-size:16px; }
+    .review-warning { margin:8px 0 0; color:#986319; font-size:13px; }
     .table-wrap { overflow:auto; border:1px solid var(--line); border-radius:11px; }
     table { width:100%; min-width:950px; border-collapse:separate; border-spacing:0; }
     th { position:sticky; top:0; z-index:1; color:#fff; background:#f39142; font-size:13px; font-weight:700; text-align:left; padding:10px 9px; white-space:nowrap; }
@@ -47,15 +54,20 @@
     <section class="card" aria-labelledby="title">
       <div class="eyebrow">Liquidaciones · Espacio de trabajo</div>
       <h1 id="title">Liquidación temporal</h1>
-      <p class="intro">Al extraer una historia de Colpensiones, sus periodos quedan preparados aquí para revisión. También puedes registrar periodos y guardar o cargar el avance como JSON.</p>
+      <p class="intro">Al extraer una historia de Colpensiones, sus periodos quedan preparados aquí para revisión. El resumen de semanas se coteja con los periodos incorporados. También puedes registrar periodos y guardar o cargar el avance como JSON.</p>
       <div class="toolbar">
         <button id="addRow" type="button">＋ Agregar registro</button>
         <button id="importPrepared" class="secondary" type="button" hidden>Incorporar registros de Colpensiones</button>
+        <button id="refreshIpc" class="secondary" type="button">Actualizar IPC</button>
+        <button id="loadIpcCsv" class="secondary" type="button">Cargar CSV IPC</button>
+        <input id="ipcFile" type="file" accept=".csv,text/csv" hidden>
         <button id="saveJson" type="button">Guardar a JSON</button>
         <button id="loadJson" class="secondary" type="button">Cargar JSON</button>
         <input id="jsonFile" type="file" accept="application/json,.json">
       </div>
-      <p class="ipc-note"><strong>Regla del IPC:</strong> se toma el IPC de diciembre del año inmediatamente anterior al periodo.</p>
+      <div id="historyCheck" class="review-card" aria-live="polite"></div>
+      <div id="resolutionSummary" class="review-card" aria-live="polite"></div>
+      <p class="ipc-note"><strong>IPC:</strong> se consulta el valor de diciembre del año inmediatamente anterior al periodo. El módulo intenta cargar la hoja IPC mensual publicada; también puedes importar su CSV si la conexión del navegador bloquea la consulta.</p>
       <div class="table-wrap">
         <table aria-label="Registros de la liquidación temporal">
           <thead><tr>
@@ -80,7 +92,13 @@
     const status=document.querySelector('#status');
     const pendingKey='supension-cloud-colpensiones-liquidation-pending';
     const draftKey='supension-cloud-liquidacion-temporal-draft';
+    const summaryKey='supension-cloud-colpensiones-history-summary';
+    const resolutionKey='supension-cloud-colpensiones-resolution';
+    const ipcCacheKey='supension-cloud-ipc-monthly-cache';
+    const ipcCsvUrl='https://docs.google.com/spreadsheets/d/e/2PACX-1vTdNthPefIWQeMwHGvb9u28aPwn6tCOgTXpirgCAZVDzm4_LK51uTNsA70BhZg37581zj9k2SaC-UKa/pub?gid=1527132678&single=true&output=csv';
     const importButton=document.querySelector('#importPrepared');
+    const historyCheck=document.querySelector('#historyCheck'),resolutionSummary=document.querySelector('#resolutionSummary');
+    let ipcByMonth={};
     let pendingPayload=null,lastPayloadId='';
     const fields=[
       ['fechaInicial','date','F. Inicial'],['fechaFinal','date','F. Final'],['salario','text','Salario'],
@@ -97,7 +115,7 @@
         if(type==='text')input.inputMode='decimal';
         if(key==='salario')input.classList.add('money');
         input.value=data[key]??'';
-        if(['diasIniciales','diasFinales','totalSemanas'].includes(key)&&input.value!=='')input.dataset.manual='true';
+        if(['diasIniciales','diasFinales','totalSemanas','ipc'].includes(key)&&input.value!=='')input.dataset.manual='true';
         td.append(input);tr.append(td);
       }
       const action=document.createElement('td');action.className='actions';
@@ -120,6 +138,34 @@
     }
     function reportHeight(){if(params.has('embed'))window.parent.postMessage({type:'xtractor-hl-height',height:document.documentElement.scrollHeight},'*');}
     function setStatus(message,error=false){status.textContent=message;status.classList.toggle('error',error);}
+    function parseLooseNumber(value){const cleaned=String(value??'').trim().replace(/\s/g,'');if(!cleaned)return null;const normalized=cleaned.includes(',')&&cleaned.includes('.')?cleaned.replace(/\./g,'').replace(',','.'):cleaned.replace(',','.');const n=Number(normalized);return Number.isFinite(n)?n:null;}
+    function renderHistorySummary(summary){
+      if(!summary){historyCheck.classList.remove('show');return;}
+      const reported=parseLooseNumber(summary.reportedWeeks),captured=Number(summary.capturedWeeks),delta=reported===null?null:reported-captured;
+      const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+      const clientEntries=Object.entries(summary.client||{}).filter(([,value])=>value);
+      historyCheck.innerHTML=`<h2>Datos del afiliado · Historia laboral</h2><div class="review-grid">${clientEntries.map(([label,value])=>`<div class="review-item">${esc(label)}<strong>${esc(value)}</strong></div>`).join('')}<div class="review-item">Fecha de impresión<strong>${esc(summary.reportDate||'No identificada')}</strong></div><div class="review-item">Semanas reportadas en historia<strong>${reported===null?'No identificadas':reported.toFixed(2).replace('.',',')}</strong></div><div class="review-item">Semanas sumadas en los registros cargados<strong>${Number.isFinite(captured)?captured.toFixed(2).replace('.',','):'—'}</strong></div><div class="review-item">Diferencia (reportadas − cargadas)<strong>${delta===null?'—':delta.toFixed(2).replace('.',',')}</strong></div></div><p class="review-warning">La diferencia es una señal para revisar los archivos incluidos (1b, 2b y 3b) y posibles periodos coincidentes; no ajusta ni modifica los registros.</p>`;
+      historyCheck.classList.add('show');
+    }
+    function renderResolution(){
+      try{const data=JSON.parse(localStorage.getItem(resolutionKey)||'null');if(data?.format!=='supension-cloud-colpensiones-resolution'){resolutionSummary.classList.remove('show');return;}
+        const labels=[['Afiliado',data.afiliado],['Cédula',data.cedula],['Resolución',data.numero],['Fecha',data.fecha],['Radicado',data.radicado],['Semanas reconocidas',data.semanasReconocidas],['IBL',data.ibl],['Tasa de reemplazo',data.tasaReemplazo],['Mesada',data.valorMesada],['Primera mesada',data.fechaPrimeraMesada],['Normas',data.normaAplicada]];
+        const esc=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+        resolutionSummary.innerHTML=`<h2>Acto administrativo guardado</h2><div class="review-grid">${labels.filter(([,v])=>v).map(([label,value])=>`<div class="review-item">${label}<strong>${esc(value)}</strong></div>`).join('')}</div>`;resolutionSummary.classList.add('show');
+      }catch{resolutionSummary.classList.remove('show');}
+    }
+    function ipcMonthFromDate(value){const m=String(value||'').match(/^(\d{4})-(\d{2})/);return m?`${m[1]}-${m[2]}`:'';}
+    function applyIpcToRows(){for(const row of tbody.rows){const input=row.querySelector('[data-field="ipc"]');if(input.dataset.manual==='true')continue;const year=Number(ipcMonthFromDate(row.querySelector('[data-field="fechaInicial"]').value).slice(0,4));if(year)input.value=ipcByMonth[`${year-1}-12`]??'';}}
+    function parseCsv(text){
+      const first=(text.split(/\r?\n/,1)[0]||''),delimiter=(first.match(/;/g)||[]).length>(first.match(/,/g)||[]).length?';':',';const rows=[];let row=[],cell='',quoted=false;
+      for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'&&quoted&&text[i+1]==='"'){cell+='"';i++;}else if(c==='"')quoted=!quoted;else if(c===delimiter&&!quoted){row.push(cell);cell='';}else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(v=>v.trim()))rows.push(row);row=[];cell='';}else cell+=c;}row.push(cell);if(row.some(v=>v.trim()))rows.push(row);return rows;
+    }
+    function ingestIpcCsv(text){
+      const rows=parseCsv(text);if(rows.length<2)throw Error('El CSV IPC está vacío o no tiene filas.');const headers=rows[0].map(v=>v.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''));
+      const dateIndex=headers.findIndex(v=>v.includes('fecha')||v.includes('date'));const ipcIndex=headers.findIndex(v=>v==='ipc'||v.includes('indice de precios'));if(dateIndex<0||ipcIndex<0)throw Error('No encontré columnas de Fecha e IPC en el CSV.');const map={};
+      for(const row of rows.slice(1)){const d=String(row[dateIndex]||'').trim(),m=d.match(/^(\d{4})[-/](\d{1,2})/)||d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);let year,month;if(m&&m[1].length===4){year=Number(m[1]);month=Number(m[2]);}else if(m){year=Number(m[3]);month=Number(m[2]);}if(year&&month>=1&&month<=12){const n=parseLooseNumber(row[ipcIndex]);if(n!==null)map[`${year}-${String(month).padStart(2,'0')}`]=String(row[ipcIndex]).trim();}}
+      if(!Object.keys(map).length)throw Error('No pude interpretar las fechas y valores IPC del archivo.');ipcByMonth=map;localStorage.setItem(ipcCacheKey,JSON.stringify({loadedAt:new Date().toISOString(),values:map}));applyIpcToRows();persistDraft();return Object.keys(map).length;
+    }
     function serialize(){return [...tbody.rows].map(row=>({...Object.fromEntries(fields.map(([key])=>[key,row.querySelector(`[data-field="${key}"]`).value.trim()])),source:row.dataset.source||''}));}
     function persistDraft(){try{localStorage.setItem(draftKey,JSON.stringify({format:'supension-cloud-liquidacion-temporal',version:1,updatedAt:new Date().toISOString(),registros:serialize()}));}catch{}}
     function isEmptyTable(){return [...tbody.rows].every(row=>fields.every(([key])=>!row.querySelector(`[data-field="${key}"]`).value.trim()));}
@@ -131,8 +177,9 @@
       if(!payload||!Array.isArray(payload.records)||!payload.records.length||!payload.id||payload.id===lastPayloadId)return;
       lastPayloadId=payload.id;pendingPayload=payload;
       if(isEmptyTable()){
+        if(payload.historySummary){try{localStorage.setItem(summaryKey,JSON.stringify(payload.historySummary));}catch{}renderHistorySummary(payload.historySummary);}
         tbody.replaceChildren();payload.records.forEach(addRow);persistDraft();
-        setStatus(`Se cargaron ${payload.records.length} registros extraídos de Colpensiones. Revisa y completa el IPC antes de guardar el JSON.`);
+        applyIpcToRows();setStatus(`Se cargaron ${payload.records.length} registros extraídos de Colpensiones. Revisa el cotejo de semanas y los IPC aplicados antes de guardar el JSON.`);
         pendingPayload=null;acknowledgeImport(payload.id);
       }else{
         importButton.textContent=`Incorporar ${payload.records.length} registros de Colpensiones`;
@@ -149,7 +196,7 @@
       }catch{return false;}
     }
     async function saveJson(){
-      const payload={format:'supension-cloud-liquidacion-temporal',version:1,createdAt:new Date().toISOString(),ipcRule:'IPC de diciembre del año inmediatamente anterior al periodo',registros:serialize()};
+      const payload={format:'supension-cloud-liquidacion-temporal',version:2,createdAt:new Date().toISOString(),ipcRule:'IPC de diciembre del año inmediatamente anterior al periodo',historySummary:JSON.parse(localStorage.getItem(summaryKey)||'null'),resolution:JSON.parse(localStorage.getItem(resolutionKey)||'null'),registros:serialize()};
       const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'});
       try{
         if(window.showSaveFilePicker){
@@ -164,28 +211,38 @@
         const data=JSON.parse(await file.text());
         if(data.format!=='supension-cloud-liquidacion-temporal'||!Array.isArray(data.registros))throw new Error('El archivo no tiene el formato de esta liquidación temporal.');
         if(!data.registros.every(row=>row&&typeof row==='object'&&!Array.isArray(row)))throw new Error('El JSON contiene registros con formato inválido.');
-        tbody.replaceChildren();data.registros.forEach(addRow);if(!data.registros.length)addRow();persistDraft();
+        tbody.replaceChildren();data.registros.forEach(addRow);if(!data.registros.length)addRow();if(data.historySummary)localStorage.setItem(summaryKey,JSON.stringify(data.historySummary));if(data.resolution)localStorage.setItem(resolutionKey,JSON.stringify(data.resolution));persistDraft();renderHistorySummary(data.historySummary||JSON.parse(localStorage.getItem(summaryKey)||'null'));renderResolution();applyIpcToRows();
         setStatus(`Se cargaron ${data.registros.length} registros desde ${file.name}.`);reportHeight();
       }catch(error){setStatus(`No se pudo cargar el JSON: ${error.message}`,true);}
     }
     document.querySelector('#addRow').addEventListener('click',()=>{addRow();reportHeight();});
     importButton.addEventListener('click',()=>{
       if(!pendingPayload)return;
-      pendingPayload.records.forEach(addRow);persistDraft();setStatus(`Se incorporaron ${pendingPayload.records.length} registros de Colpensiones a la tabla.`);
+      pendingPayload.records.forEach(addRow);if(pendingPayload.historySummary){try{localStorage.setItem(summaryKey,JSON.stringify(pendingPayload.historySummary));}catch{}renderHistorySummary(pendingPayload.historySummary);}applyIpcToRows();persistDraft();setStatus(`Se incorporaron ${pendingPayload.records.length} registros de Colpensiones a la tabla.`);
       const id=pendingPayload.id;pendingPayload=null;importButton.hidden=true;acknowledgeImport(id);reportHeight();
     });
     document.querySelector('#saveJson').addEventListener('click',saveJson);
     document.querySelector('#loadJson').addEventListener('click',()=>document.querySelector('#jsonFile').click());
     document.querySelector('#jsonFile').addEventListener('change',event=>{const file=event.target.files?.[0];if(file)loadJson(file);event.target.value='';});
+    document.querySelector('#refreshIpc').addEventListener('click',async()=>{setStatus('Consultando la hoja pública de IPC…');try{const response=await fetch(ipcCsvUrl,{cache:'no-store'});if(!response.ok)throw Error(`La hoja respondió ${response.status}.`);const count=ingestIpcCsv(await response.text());setStatus(`IPC actualizado desde la hoja publicada (${count} meses). Se aplicó el dato de diciembre del año anterior a cada periodo.`);}catch(error){setStatus(`No se pudo consultar la hoja IPC: ${error.message}. Puedes cargar el CSV descargado desde Google Sheets.`,true);}});
+    document.querySelector('#loadIpcCsv').addEventListener('click',()=>document.querySelector('#ipcFile').click());
+    document.querySelector('#ipcFile').addEventListener('change',async event=>{const file=event.target.files?.[0];if(file)try{const count=ingestIpcCsv(await file.text());setStatus(`Se importaron ${count} meses de IPC y se actualizaron las filas.`);}catch(error){setStatus(error.message,true)}event.target.value='';});
     tbody.addEventListener('input',persistDraft);
+    tbody.addEventListener('input',event=>{if(event.target.matches('[data-field="ipc"]'))event.target.dataset.manual=event.target.value?'true':'';});
+    tbody.addEventListener('change',event=>{if(event.target.matches('[data-field="fechaInicial"]'))applyIpcToRows();});
     window.addEventListener('message',event=>{
       if(event.source!==window.parent)return;
       if(event.data?.type==='xtractor-hl-theme')document.documentElement.dataset.theme=event.data.theme==='dark'?'dark':'light';
       if(event.data?.type==='xtractor-hl-liquidation-import')receivePreparedPayload(event.data.payload);
     });
     const restored=restoreDraft();
+    try{const cache=JSON.parse(localStorage.getItem(ipcCacheKey)||'null');if(cache?.values)ipcByMonth=cache.values;}catch{}
+    try{renderHistorySummary(JSON.parse(localStorage.getItem(summaryKey)||'null'));}catch{}
+    renderResolution();
     if(!restored)addRow();
+    applyIpcToRows();
     try{receivePreparedPayload(JSON.parse(localStorage.getItem(pendingKey)||'null'));}catch{}
+    if(!Object.keys(ipcByMonth).length){fetch(ipcCsvUrl,{cache:'no-store'}).then(response=>{if(!response.ok)throw Error('IPC no disponible');return response.text();}).then(text=>{const count=ingestIpcCsv(text);if(count&&[...tbody.rows].some(row=>row.querySelector('[data-field="fechaInicial"]').value))setStatus(`IPC mensual cargado (${count} meses) y aplicado según la regla de diciembre del año anterior.`);}).catch(()=>{});}
   </script>
 </body>
 </html>
