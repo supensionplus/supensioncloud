@@ -49,6 +49,14 @@
     .totals { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:14px 0; }
     .total-card { border:1px solid var(--line); border-radius:10px; padding:12px 14px; background:var(--soft); color:var(--muted); font-size:13px; }
     .total-card strong { display:block; color:var(--ink); font-size:20px; margin-top:3px; }
+    .modal-backdrop { position:fixed; inset:0; z-index:20; display:grid; place-items:center; padding:18px; background:#071522a8; }
+    .modal-backdrop[hidden] { display:none; }
+    .register-modal { width:min(620px,100%); padding:22px; border:1px solid var(--line); border-radius:15px; color:var(--ink); background:var(--surface); box-shadow:0 22px 70px #0005; }
+    .register-modal h2 { margin:0 0 14px; }
+    .register-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:12px; }
+    .register-fields label { display:grid; gap:5px; color:var(--muted); font-size:13px; font-weight:650; }
+    .register-fields input { min-width:0; padding:9px; border:1px solid var(--line); border-radius:7px; color:var(--ink); background:var(--surface); font:inherit; }
+    .register-actions { display:flex; justify-content:flex-end; gap:9px; margin-top:16px; }
     @media print { body,html { background:#fff!important; color:#111!important; } main { max-width:none; padding:0; } .card { border:0; box-shadow:none; padding:0; } .toolbar,.toolbar-group,.ipc-note,.small-note,#status,.actions { display:none!important; } .table-wrap { max-height:none; overflow:visible; border:0; } th { position:static; color:#111; background:#e7edf0!important; print-color-adjust:exact; } thead { display:table-header-group; } input { border:0!important; padding:2px!important; color:#111!important; background:transparent!important; } table { min-width:0; font-size:9pt; } td { padding:3px; } .review-card,.totals { break-inside:avoid; } }
     #jsonFile { display:none; }
     html.embedded body { background:transparent; }
@@ -65,7 +73,7 @@
       <p class="intro">Al extraer una historia de Colpensiones, sus periodos quedan preparados aquí para revisión. El resumen de semanas se coteja con los periodos incorporados. También puedes registrar periodos y guardar o cargar el avance como JSON.</p>
       <div class="toolbar-group" aria-label="Acciones de la tabla"><strong>Registros</strong>
         <button id="newLiquidation" class="secondary" type="button">Nueva liquidación</button>
-        <button id="addRow" type="button">＋ Agregar registro vacío</button>
+        <button id="addRow" type="button">＋ Agregar registro</button>
         <button id="importPrepared" class="secondary" type="button" hidden>Reemplazar con nueva extracción</button>
         <button id="refreshIpc" class="secondary" type="button">Actualizar IPC</button>
         <button id="loadIpcCsv" class="secondary" type="button">Cargar CSV IPC</button>
@@ -84,13 +92,21 @@
       <div class="table-wrap">
         <table aria-label="Registros de la liquidación temporal">
           <thead><tr>
-            <th>F. Inicial</th><th>F. Final</th><th>Salario</th><th>Semanas iniciales</th><th>Licencias</th><th>Simultáneas</th><th>Total semanas</th><th>Días iniciales</th><th>Días finales</th><th>IPC</th><th aria-label="Acciones"></th>
+            <th>Empleador</th><th>ID aportante</th><th>F. Inicial</th><th>F. Final</th><th>Salario</th><th>Semanas iniciales</th><th>Licencias</th><th>Simultáneas</th><th>Total semanas</th><th>Días ini Colp</th><th>Días fin Colp</th><th>Días ini SL138</th><th>Días fin SL138</th><th>Días rep. (44)</th><th>Días cot. (45)</th><th>IPC</th><th aria-label="Acciones"></th>
           </tr></thead>
           <tbody id="rows"></tbody>
         </table>
       </div>
-      <div class="totals" aria-label="Subtotales"><div class="total-card">Semanas iniciales<strong id="sumWeeks">0,00</strong></div><div class="total-card">Licencias<strong id="sumLicenses">0,00</strong></div><div class="total-card">Simultáneas<strong id="sumSimultaneous">0,00</strong></div><div class="total-card">Total semanas<strong id="sumTotalWeeks">0,00</strong></div><div class="total-card">Días iniciales<strong id="sumInitialDays">0</strong></div><div class="total-card">Días finales<strong id="sumFinalDays">0</strong></div></div>
-      <p class="small-note">«Agregar registro vacío» añade una fila editable; no carga datos desde el extractor. Al cambiar fechas se recalculan semanas con el calendario pensional de 30 días por mes. Total semanas = semanas iniciales − licencias − simultáneas. Si importas una extracción con registros previos, la opción reemplazará el conjunto completo tras pedir confirmación; nunca anexa el 1.txt combinado.</p>
+      <div class="totals" aria-label="Subtotales"><div class="total-card">Semanas iniciales<strong id="sumWeeks">0,00</strong></div><div class="total-card">Licencias<strong id="sumLicenses">0,00</strong></div><div class="total-card">Simultáneas<strong id="sumSimultaneous">0,00</strong></div><div class="total-card">Total semanas<strong id="sumTotalWeeks">0,00</strong></div><div class="total-card">Días ini Colp<strong id="sumInitialDays">0</strong></div><div class="total-card">Días fin Colp<strong id="sumFinalDays">0</strong></div><div class="total-card">Días ini SL138<strong id="sumInitialDays138">0</strong></div><div class="total-card">Días fin SL138<strong id="sumFinalDays138">0</strong></div></div>
+      <p class="small-note">En el detalle posterior a 1995, los días Colp usan la columna 45 cuando el ID del aportante coincide con el documento del afiliado y la columna 44 cuando es distinto. La columna SL138 se calcula con los días reportados (44), limitada a los días reales del mes. Las simultaneidades sugeridas sólo se descuentan cuando aportantes distintos superan el máximo real de días del mes; puedes revisarlas y editarlas. Si editas Días fin Colp, se actualizan Total semanas y Simultáneas. El resumen 1b.txt sigue disponible, pero no se vuelve a sumar a Liquidaciones cuando se encontró el detalle mensual. Total semanas Colp = semanas iniciales − licencias − simultáneas. «Agregar registro» abre un formulario con fechas y salario.</p>
+      <div id="registerModalBackdrop" class="modal-backdrop" hidden>
+        <form id="registerForm" class="register-modal" role="dialog" aria-modal="true" aria-labelledby="registerTitle">
+          <h2 id="registerTitle">Agregar registro manual</h2>
+          <div class="register-fields"><label>Fecha inicial<input id="newStart" type="date" required></label><label>Fecha final<input id="newEnd" type="date" required></label><label>Salario<input id="newSalary" type="text" inputmode="decimal" required></label></div>
+          <p class="small-note">Al guardar, se calculan semanas con el calendario pensional y días SL138 según las fechas reales.</p>
+          <div class="register-actions"><button id="cancelRegister" class="secondary" type="button">Cancelar</button><button type="submit">Agregar registro</button></div>
+        </form>
+      </div>
       <p id="status" role="status" aria-live="polite"></p>
     </section>
   </main>
@@ -116,9 +132,9 @@
     let ipcByMonth={};
     let pendingPayload=null,lastPayloadId='';
     const fields=[
-      ['fechaInicial','date','F. Inicial'],['fechaFinal','date','F. Final'],['salario','text','Salario'],
-      ['semanas','text','Semanas iniciales'],['licencias','text','Licencias'],['simultaneas','text','Simultáneas'],['totalSemanas','text','Total semanas'],['diasIniciales','text','Días iniciales'],
-      ['diasFinales','text','Dias_Finales'],['ipc','text','IPC']
+      ['empleador','text','Empleador'],['idAportante','text','ID aportante'],['fechaInicial','date','F. Inicial'],['fechaFinal','date','F. Final'],['salario','text','Salario'],
+      ['semanas','text','Semanas iniciales'],['licencias','text','Licencias'],['simultaneas','text','Simultáneas'],['totalSemanas','text','Total semanas'],['diasIniciales','text','Días ini Colp'],
+      ['diasFinales','text','Días fin Colp'],['diasIniciales138','text','Días ini SL138'],['diasFinales138','text','Días fin SL138'],['diasReportados','text','Días rep. (44)'],['diasCotizados','text','Días cot. (45)'],['ipc','text','IPC']
     ];
     function numeric(value){const parsed=Number(String(value??'').trim().replace(/\s/g,'').replace(',','.'));return Number.isFinite(parsed)?parsed:null;}
     function pensionDays(startValue,endValue){
@@ -130,6 +146,7 @@
       if(new Date(end.getFullYear(),end.getMonth()+1,0).getDate()===dayEnd)dayEnd=30;
       return Math.max(0,(end.getFullYear()-start.getFullYear())*360+(end.getMonth()-start.getMonth())*30+dayEnd-dayStart+1);
     }
+    function calendarDays(startValue,endValue){if(!startValue||!endValue)return 0;const start=new Date(`${startValue}T12:00:00`),end=new Date(`${endValue}T12:00:00`);return Number.isNaN(start.getTime())||Number.isNaN(end.getTime())||end<start?0:Math.round((end-start)/86400000)+1;}
     function decimalText(value){return Number(value||0).toFixed(2).replace('.',',');}
     function updateRowTotal(row){
       const weeks=row.querySelector('[data-field="semanas"]'),licenses=row.querySelector('[data-field="licencias"]'),simultaneous=row.querySelector('[data-field="simultaneas"]'),total=row.querySelector('[data-field="totalSemanas"]');
@@ -137,13 +154,17 @@
       total.value=w===null?'':decimalText(Math.max(0,w-l-s));
       const finalDays=row.querySelector('[data-field="diasFinales"]');
       if(!finalDays.dataset.manual)finalDays.value=total.value===''?'':String(Math.round((numeric(total.value)||0)*7));
+      const finalDays138=row.querySelector('[data-field="diasFinales138"]'),initialDays138=numeric(row.querySelector('[data-field="diasIniciales138"]').value);
+      if(!finalDays138.dataset.manual)finalDays138.value=initialDays138===null?'':String(Math.max(0,Math.round(initialDays138-((l+s)*7))));
     }
     function updateWeeksFromDates(row){
       const days=pensionDays(row.querySelector('[data-field="fechaInicial"]').value,row.querySelector('[data-field="fechaFinal"]').value);
-      const weeks=row.querySelector('[data-field="semanas"]'),initialDays=row.querySelector('[data-field="diasIniciales"]');
+      const weeks=row.querySelector('[data-field="semanas"]'),initialDays=row.querySelector('[data-field="diasIniciales"]'),initialDays138=row.querySelector('[data-field="diasIniciales138"]');
       weeks.value=days?decimalText(days/7):'';
       initialDays.value=days?String(days):'';initialDays.dataset.manual='true';
+      initialDays138.value=calendarDays(row.querySelector('[data-field="fechaInicial"]').value,row.querySelector('[data-field="fechaFinal"]').value)||'';initialDays138.dataset.manual='true';
       row.querySelector('[data-field="diasFinales"]').dataset.manual='';
+      row.querySelector('[data-field="diasFinales138"]').dataset.manual='';
       updateRowTotal(row);sortRowsChronologically();updateTotals();persistDraft();
     }
     function sortRowsChronologically(){
@@ -168,6 +189,8 @@
       document.querySelector('#sumTotalWeeks').textContent=total('totalSemanas').toFixed(2).replace('.',',');
       document.querySelector('#sumInitialDays').textContent=String(Math.round(total('diasIniciales')));
       document.querySelector('#sumFinalDays').textContent=String(Math.round(total('diasFinales')));
+      document.querySelector('#sumInitialDays138').textContent=String(Math.round(total('diasIniciales138')));
+      document.querySelector('#sumFinalDays138').textContent=String(Math.round(total('diasFinales138')));
     }
     function addRow(data={}){
       const tr=document.createElement('tr');
@@ -176,21 +199,27 @@
         const td=document.createElement('td'),input=document.createElement('input');
         input.type=type;input.dataset.field=key;input.setAttribute('aria-label',label);
         if(type==='text')input.inputMode='decimal';
-        if(['semanas','licencias','simultaneas','totalSemanas','diasIniciales','diasFinales'].includes(key))input.classList.add('numeric-cell');
+        if(['semanas','licencias','simultaneas','totalSemanas','diasIniciales','diasFinales','diasIniciales138','diasFinales138','diasReportados','diasCotizados'].includes(key))input.classList.add('numeric-cell');
         if(key==='salario')input.classList.add('money');
         input.value=data[key]??(['licencias','simultaneas'].includes(key)?'0,00':'');
         if(key==='totalSemanas')input.readOnly=true;
-        if(['diasIniciales','diasFinales','totalSemanas','ipc'].includes(key)&&input.value!=='')input.dataset.manual='true';
+        if(['diasIniciales','diasIniciales138','totalSemanas','diasFinales','diasFinales138','ipc'].includes(key)&&input.value!=='')input.dataset.manual='true';
         td.append(input);tr.append(td);
       }
       const action=document.createElement('td');action.className='actions';
       const remove=document.createElement('button');remove.type='button';remove.className='danger';remove.textContent='Quitar';remove.setAttribute('aria-label','Quitar registro');
       remove.addEventListener('click',()=>{tr.remove();persistDraft();updateTotals();reportHeight();});action.append(remove);tr.append(action);
       const weeks=tr.querySelector('[data-field="semanas"]'),days=tr.querySelector('[data-field="diasIniciales"]');
-      weeks.addEventListener('input',()=>{const value=numeric(weeks.value);if(!days.dataset.manual)days.value=value===null?'':String(Math.round(value*7));updateRowTotal(tr);updateTotals();persistDraft();});
-      for(const key of ['licencias','simultaneas'])tr.querySelector(`[data-field="${key}"]`).addEventListener('input',()=>{updateRowTotal(tr);updateTotals();persistDraft();});
+      weeks.addEventListener('input',()=>{const value=numeric(weeks.value);if(!days.dataset.manual)days.value=value===null?'':String(Math.round(value*7));tr.querySelector('[data-field="diasFinales"]').dataset.manual='';tr.querySelector('[data-field="diasFinales138"]').dataset.manual='';updateRowTotal(tr);updateTotals();persistDraft();});
+      for(const key of ['licencias','simultaneas'])tr.querySelector(`[data-field="${key}"]`).addEventListener('input',()=>{tr.querySelector('[data-field="diasFinales"]').dataset.manual='';tr.querySelector('[data-field="diasFinales138"]').dataset.manual='';updateRowTotal(tr);updateTotals();persistDraft();});
       days.addEventListener('input',()=>{days.dataset.manual=days.value?'true':'';});
-      tr.querySelector('[data-field="diasFinales"]').addEventListener('input',event=>{event.target.dataset.manual=event.target.value?'true':'';});
+      tr.querySelector('[data-field="diasFinales"]').addEventListener('input',event=>{
+        const days=numeric(event.target.value),initial=numeric(weeks.value),license=numeric(tr.querySelector('[data-field="licencias"]').value)||0;
+        event.target.dataset.manual=event.target.value?'true':'';
+        if(days!==null&&initial!==null){const finalWeeks=days/7;tr.querySelector('[data-field="totalSemanas"]').value=decimalText(finalWeeks);tr.querySelector('[data-field="simultaneas"]').value=decimalText(Math.max(0,initial-license-finalWeeks));}
+        updateTotals();persistDraft();
+      });
+      for(const key of ['diasIniciales138','diasFinales138'])tr.querySelector(`[data-field="${key}"]`).addEventListener('input',event=>{event.target.dataset.manual=event.target.value?'true':'';updateTotals();persistDraft();});
       for(const key of ['fechaInicial','fechaFinal'])tr.querySelector(`[data-field="${key}"]`).addEventListener('change',()=>updateWeeksFromDates(tr));
       updateRowTotal(tr);
       tbody.append(tr);updateTotals();return tr;
@@ -203,7 +232,8 @@
       const reported=parseLooseNumber(summary.reportedWeeks),captured=Number(summary.capturedWeeks),delta=reported===null?null:reported-captured;
       const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
       const clientEntries=Object.entries(summary.client||{}).filter(([label,value])=>value&&!/correo/i.test(label));
-      historyCheck.innerHTML=`<h2>Datos del afiliado · Historia laboral</h2><div class="review-grid">${clientEntries.map(([label,value])=>`<div class="review-item">${esc(label)}<strong>${esc(value)}</strong></div>`).join('')}<div class="review-item">Fecha de impresión<strong>${esc(summary.reportDate||'No identificada')}</strong></div><div class="review-item">Semanas reportadas en historia<strong>${reported===null?'No identificadas':reported.toFixed(2).replace('.',',')}</strong></div><div class="review-item">Semanas sumadas en los registros cargados<strong>${Number.isFinite(captured)?captured.toFixed(2).replace('.',','):'—'}</strong></div><div class="review-item">Diferencia (reportadas − cargadas)<strong>${delta===null?'—':delta.toFixed(2).replace('.',',')}</strong></div></div><p class="review-warning">La diferencia es una señal para revisar los archivos incluidos (1b, 2b y 3b) y posibles periodos coincidentes; no ajusta ni modifica los registros.</p>`;
+      const simultaneous=Array.isArray(summary.simultaneousMonths)?summary.simultaneousMonths.join(', '):'';
+      historyCheck.innerHTML=`<h2>Datos del afiliado · Historia laboral</h2><div class="review-grid">${clientEntries.map(([label,value])=>`<div class="review-item">${esc(label)}<strong>${esc(value)}</strong></div>`).join('')}<div class="review-item">Fecha de impresión<strong>${esc(summary.reportDate||'No identificada')}</strong></div><div class="review-item">Fuente para Liquidaciones<strong>${esc(summary.liquidationSource||'')}</strong></div><div class="review-item">Registros mensuales posterior a 1995<strong>${Number(summary.post1995Records||0)}</strong></div><div class="review-item">Semanas reportadas en historia<strong>${reported===null?'No identificadas':reported.toFixed(2).replace('.',',')}</strong></div><div class="review-item">Semanas sumadas en los registros cargados<strong>${Number.isFinite(captured)?captured.toFixed(2).replace('.',','):'—'}</strong></div><div class="review-item">Diferencia (reportadas − cargadas)<strong>${delta===null?'—':delta.toFixed(2).replace('.',',')}</strong></div></div><p class="review-warning">${simultaneous?`Meses con exceso de días entre aportantes distintos: ${esc(simultaneous)}. Revisa las filas señaladas en Simultáneas.`:'Los totales pueden diferir por reglas de días, simultaneidades u otros periodos; verifica cada fila contra el PDF.'} El resumen 1b.txt se conserva como archivo independiente y no se suma otra vez cuando se importó el detalle mensual.</p>`;
       historyCheck.classList.add('show');
     }
     function renderResolution(){
@@ -240,7 +270,7 @@
       if(isEmptyTable()){
         if(payload.historySummary){try{localStorage.setItem(summaryKey,JSON.stringify(payload.historySummary));}catch{}renderHistorySummary(payload.historySummary);}
         tbody.replaceChildren();payload.records.forEach(addRow);sortRowsChronologically();persistDraft();
-        applyIpcToRows();setStatus(`Se cargaron ${payload.records.length} registros extraídos de Colpensiones. Revisa las semanas y los posibles periodos repetidos antes de guardar el JSON.${overlappingPeriodCount()?` Atención: ${overlappingPeriodCount()} pares de registros tienen fechas solapadas (incluye ${exactDuplicateCount()} duplicados exactos); se conservan y los subtotales los incluyen. Confirma si son simultaneidades o duplicados.`:''}`);
+        applyIpcToRows();setStatus(`Se cargaron ${payload.records.length} registros extraídos de Colpensiones. Revisa las semanas, las columnas de días y las simultaneidades antes de guardar el JSON.${overlappingPeriodCount()?` Hay ${overlappingPeriodCount()} pares con fechas solapadas; los excedentes mensuales detectados aparecen en «Simultáneas». Revisa también ${exactDuplicateCount()} duplicados exactos si los hay.`:''}`);
         pendingPayload=null;importButton.hidden=true;try{localStorage.setItem(loadedPayloadKey,payload.id);}catch{}acknowledgeImport(payload.id);
       }else{
         importButton.textContent=`Reemplazar tabla con ${payload.records.length} registros nuevos`;
@@ -273,9 +303,9 @@
       const info=[...Object.entries(summary?.client||{}).filter(([label])=>!/correo/i.test(label)),['Semanas reportadas en historia',summary?.reportedWeeks||''],['Semanas sumadas de registros',summary?.capturedWeeks??''],['Diferencia',parseLooseNumber(summary?.reportedWeeks)===null?'':(parseLooseNumber(summary.reportedWeeks)-Number(summary.capturedWeeks||0)).toFixed(2)]];
       if(resolution)info.push(...[['Tipo de liquidación / prestación',resolution.tipoLiquidacion],['Resolución',resolution.numero],['Fecha del acto',resolution.fecha],['Radicado',resolution.radicado],['Semanas reconocidas',resolution.semanasReconocidas],['IBL',resolution.ibl],['Tasa de reemplazo',resolution.tasaReemplazo],['Valor mesada (acto)',resolution.valorMesada],['Fecha primera mesada',resolution.fechaPrimeraMesada],['Normas aplicadas',resolution.normaAplicada]]);
       const infoHtml=info.filter(([,value])=>value!==undefined&&value!=='').map(([label,value])=>`<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`).join('');
-      const headings=['F. Inicial','F. Final','Salario','Semanas iniciales','Licencias','Simultáneas','Total semanas','Días iniciales','Días finales','IPC'];
-      const detailHtml=rows.map(row=>`<tr>${['fechaInicial','fechaFinal','salario','semanas','licencias','simultaneas','totalSemanas','diasIniciales','diasFinales','ipc'].map(key=>`<td>${esc(row[key])}</td>`).join('')}</tr>`).join('');
-      const html=`<!doctype html><html><head><meta charset="utf-8"><style>body{font:11pt Arial}table{border-collapse:collapse;margin-bottom:18px}th,td{border:1px solid #9aa;padding:5px 8px}th{background:#dbe8e9;text-align:left}h1{font-size:16pt}</style></head><body><h1>Supension Cloud · Historia laboral y liquidación temporal</h1><table>${infoHtml}</table><table><thead><tr>${headings.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${detailHtml}</tbody><tfoot><tr><th>Subtotal</th><td></td><td></td><td>${esc(document.querySelector('#sumWeeks').textContent)}</td><td>${esc(document.querySelector('#sumLicenses').textContent)}</td><td>${esc(document.querySelector('#sumSimultaneous').textContent)}</td><td>${esc(document.querySelector('#sumTotalWeeks').textContent)}</td><td>${esc(document.querySelector('#sumInitialDays').textContent)}</td><td>${esc(document.querySelector('#sumFinalDays').textContent)}</td><td></td></tr></tfoot></table></body></html>`;
+      const headings=['Empleador','ID aportante','F. Inicial','F. Final','Salario','Semanas iniciales','Licencias','Simultáneas','Total semanas','Días ini Colp','Días fin Colp','Días ini SL138','Días fin SL138','Días rep. (44)','Días cot. (45)','IPC'];
+      const detailHtml=rows.map(row=>`<tr>${fields.map(([key])=>`<td>${esc(row[key])}</td>`).join('')}</tr>`).join('');
+      const html=`<!doctype html><html><head><meta charset="utf-8"><style>body{font:11pt Arial}table{border-collapse:collapse;margin-bottom:18px}th,td{border:1px solid #9aa;padding:5px 8px}th{background:#dbe8e9;text-align:left}h1{font-size:16pt}</style></head><body><h1>Supension Cloud · Historia laboral y liquidación temporal</h1><table>${infoHtml}</table><table><thead><tr>${headings.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${detailHtml}</tbody></table><table><tbody><tr><th>Subtotal semanas iniciales</th><td>${esc(document.querySelector('#sumWeeks').textContent)}</td><th>Licencias</th><td>${esc(document.querySelector('#sumLicenses').textContent)}</td><th>Simultáneas</th><td>${esc(document.querySelector('#sumSimultaneous').textContent)}</td><th>Subtotal total semanas</th><td>${esc(document.querySelector('#sumTotalWeeks').textContent)}</td></tr><tr><th>Días ini Colp</th><td>${esc(document.querySelector('#sumInitialDays').textContent)}</td><th>Días fin Colp</th><td>${esc(document.querySelector('#sumFinalDays').textContent)}</td><th>Días ini SL138</th><td>${esc(document.querySelector('#sumInitialDays138').textContent)}</td><th>Días fin SL138</th><td>${esc(document.querySelector('#sumFinalDays138').textContent)}</td></tr></tbody></table></body></html>`;
       const blob=new Blob(['\ufeff',html],{type:'application/vnd.ms-excel;charset=utf-8'});
       try{if(window.showSaveFilePicker){const handle=await window.showSaveFilePicker({suggestedName:'historia_liquidacion.xls',types:[{description:'Libro compatible con Excel',accept:{'application/vnd.ms-excel':['.xls']}}]});const writable=await handle.createWritable();await writable.write(blob);await writable.close();setStatus('Archivo Excel guardado en la ubicación seleccionada.');return;}}
       catch(error){if(error.name==='AbortError'){setStatus('Exportación cancelada.');return;}if(!['SecurityError','NotAllowedError'].includes(error.name)){setStatus(`No se pudo exportar a Excel: ${error.message}`,true);return;}}
@@ -290,7 +320,19 @@
         setStatus(`Se cargaron ${data.registros.length} registros desde ${file.name}.`);reportHeight();
       }catch(error){setStatus(`No se pudo cargar el JSON: ${error.message}`,true);}
     }
-    document.querySelector('#addRow').addEventListener('click',()=>{addRow();updateTotals();reportHeight();});
+    const registerBackdrop=document.querySelector('#registerModalBackdrop'),registerForm=document.querySelector('#registerForm');
+    function closeRegister(){registerBackdrop.hidden=true;}
+    document.querySelector('#addRow').addEventListener('click',()=>{registerBackdrop.hidden=false;document.querySelector('#newStart').focus();});
+    document.querySelector('#cancelRegister').addEventListener('click',closeRegister);
+    registerBackdrop.addEventListener('click',event=>{if(event.target===registerBackdrop)closeRegister();});
+    registerForm.addEventListener('submit',event=>{
+      event.preventDefault();
+      const start=document.querySelector('#newStart').value,end=document.querySelector('#newEnd').value,salary=document.querySelector('#newSalary').value.trim();
+      const initialColp=pensionDays(start,end),initial138=calendarDays(start,end);
+      if(!initialColp||!initial138){setStatus('La fecha final debe ser igual o posterior a la fecha inicial.',true);return;}
+      addRow({empleador:'Registro manual',fechaInicial:start,fechaFinal:end,salario,semanas:decimalText(initialColp/7),licencias:'0,00',simultaneas:'0,00',diasIniciales:String(initialColp),diasFinales:String(initialColp),diasIniciales138:String(initial138),diasFinales138:String(initial138),source:'Registro manual'});
+      sortRowsChronologically();persistDraft();updateTotals();closeRegister();registerForm.reset();setStatus('Se agregó el registro. Puedes ajustar simultáneas y días finales según el soporte.');reportHeight();
+    });
     document.querySelector('#newLiquidation').addEventListener('click',()=>{
       if(!window.confirm('¿Crear una liquidación nueva? Se vaciará la tabla actual y se borrarán el resumen y la resolución de este borrador. Guarda antes un JSON si quieres conservarlo.'))return;
       tbody.replaceChildren();addRow();pendingPayload=null;lastPayloadId='';importButton.hidden=true;
@@ -301,7 +343,7 @@
     importButton.addEventListener('click',()=>{
       if(!pendingPayload)return;
       if(!window.confirm(`¿Reemplazar los ${tbody.rows.length} registros actuales por los ${pendingPayload.records.length} registros de la nueva extracción?`))return;
-      tbody.replaceChildren();pendingPayload.records.forEach(addRow);sortRowsChronologically();if(pendingPayload.historySummary){try{localStorage.setItem(summaryKey,JSON.stringify(pendingPayload.historySummary));}catch{}renderHistorySummary(pendingPayload.historySummary);}applyIpcToRows();updateTotals();persistDraft();setStatus(`Se reemplazó la tabla con ${pendingPayload.records.length} registros de Colpensiones. No se anexó el 1.txt combinado.${overlappingPeriodCount()?` Atención: ${overlappingPeriodCount()} pares tienen fechas solapadas (incluye ${exactDuplicateCount()} duplicados exactos); los subtotales los incluyen y requieren revisión.`:''}`);
+      tbody.replaceChildren();pendingPayload.records.forEach(addRow);sortRowsChronologically();if(pendingPayload.historySummary){try{localStorage.setItem(summaryKey,JSON.stringify(pendingPayload.historySummary));}catch{}renderHistorySummary(pendingPayload.historySummary);}applyIpcToRows();updateTotals();persistDraft();setStatus(`Se reemplazó la tabla con ${pendingPayload.records.length} registros de Colpensiones. No se anexó el 1.txt combinado. Revisa los aportantes, las dos columnas de días y las simultaneidades.${overlappingPeriodCount()?` Hay ${overlappingPeriodCount()} pares con fechas solapadas y se señalan para revisión.`:''}`);
       const id=pendingPayload.id;pendingPayload=null;importButton.hidden=true;try{localStorage.setItem(loadedPayloadKey,id);}catch{}acknowledgeImport(id);reportHeight();
     });
     document.querySelector('#saveJson').addEventListener('click',saveJson);

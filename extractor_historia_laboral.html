@@ -217,6 +217,66 @@
       }
       return all;
     }
+    function getPost1995Detail(pages,affiliateId) {
+      const records=[];
+      const affiliateDigits=String(affiliateId||'').replace(/\D/g,'');
+      let reading=false;
+      for(const page of pages) {
+        const ordered=[...page].sort((a,b)=>b.y-a.y);
+        for(let rowIndex=0;rowIndex<ordered.length;rowIndex++) {
+          const row=ordered[rowIndex];
+          const rowText=normalizedText(row.items.map(i=>i.s).join(' '));
+          if(rowText.includes('DETALLE DE PAGOS EFECTUADOS A PARTIR DE 1995')) { reading=true; continue; }
+          if(rowText.includes('DETALLE DE PERIODOS REPORTADOS POR ENTIDADES DEL SECTOR PUBLICO')||rowText.includes('DETALLE DE PAGOS EFECTUADOS ANTERIORES A 1995')) { reading=false; continue; }
+          if(!reading) continue;
+          const periodItem=row.items.find(i=>i.x>=175&&i.x<210&&/^\d{6}$/.test(i.s));
+          const idItem=row.items.find(i=>i.x<75&&/^\d{7,}$/.test(i.s));
+          if(!periodItem||!idItem) continue;
+          const year=Number(periodItem.s.slice(0,4)),month=Number(periodItem.s.slice(4,6));
+          if(year<1995||year>2100||month<1||month>12) continue;
+          const daysReported=Number(cell(row,438,461).match(/\d+/)?.[0]);
+          const daysCotizados=Number(cell(row,461,480).match(/\d+/)?.[0]);
+          const salary=cell(row,300,357).replace(/\$/g,'').replace(/\s+/g,'').trim();
+          if(!Number.isFinite(daysReported)||!Number.isFinite(daysCotizados)||!salary) continue;
+          const nearby=ordered.filter(candidate=>Math.abs(candidate.y-row.y)<=4.6)
+            .sort((a,b)=>b.y-a.y)
+            .flatMap(candidate=>candidate.items.filter(item=>item.x>=72&&item.x<164&&!/^\d+$/.test(item.s)).map(item=>item.s));
+          const employer=nearby.join(' ').replace(/\s+/g,' ').trim();
+          const contributorId=idItem.s;
+          const daysColp=contributorId.replace(/\D/g,'')===affiliateDigits?daysCotizados:daysReported;
+          const monthDays=new Date(Date.UTC(year,month,0)).getUTCDate();
+          if(daysColp<=0) continue;
+          const days138=Math.min(daysReported,monthDays);
+          const dayEndColp=Math.min(daysColp,monthDays);
+          const dayEnd138=days138;
+          const desde=`01/${String(month).padStart(2,'0')}/${year}`;
+          const hastaColp=`${String(dayEndColp).padStart(2,'0')}/${String(month).padStart(2,'0')}/${year}`;
+          const hasta138=`${String(dayEnd138).padStart(2,'0')}/${String(month).padStart(2,'0')}/${year}`;
+          records.push({contributorId,employer:employer||`Empleador ${contributorId}`,period:`${year}-${String(month).padStart(2,'0')}`,year,month,monthDays,daysReported,daysCotizados,daysColp,days138,salary,desde,hastaColp,hasta138,source:'Detalle posterior a 1995'});
+        }
+      }
+      return records;
+    }
+    function assignMonthlySimultaneousDays(records,field) {
+      const byMonth=new Map();
+      for(const record of records) {
+        const list=byMonth.get(record.period)||[];list.push(record);byMonth.set(record.period,list);
+        record[field==='daysColp'?'simultaneousDaysColp':'simultaneousDays138']=0;
+      }
+      for(const [period,list] of byMonth) {
+        if(new Set(list.map(record=>record.contributorId)).size<2) continue;
+        const monthDays=list[0].monthDays;
+        let excess=Math.max(0,list.reduce((sum,record)=>sum+record[field],0)-monthDays);
+        // Keep the earliest PDF row as the base and mark only the excess on later contributors.
+        for(const record of [...list].reverse()) {
+          if(excess<=0) break;
+          const deduction=Math.min(record[field],excess);
+          record[field==='daysColp'?'simultaneousDaysColp':'simultaneousDays138']=deduction;
+          excess-=deduction;
+        }
+      }
+      return records;
+    }
     function normalizedText(value) { return value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase(); }
     function rowsByHistorySection(pages) {
       const out=[]; let section='';
@@ -279,26 +339,37 @@
       if(!parsed)return '';
       return `${parsed.getFullYear()}-${String(parsed.getMonth()+1).padStart(2,'0')}-${String(parsed.getDate()).padStart(2,'0')}`;
     }
-    function liquidationRecord(desde,hasta,salario,semanas,licencias,simultaneas,totalSemanas,diasIniciales,diasFinales,source) {
+    function liquidationRecord(desde,hasta,salario,semanas,licencias,simultaneas,totalSemanas,diasIniciales,diasFinales,source,metadata={},diasIniciales138=diasIniciales,diasFinales138=diasFinales) {
       return {
         fechaInicial:isoDate(desde),fechaFinal:isoDate(hasta),salario:String(salario).replace(/\$/g,'').trim(),
         semanas:String(semanas),licencias:String(licencias||'0'),simultaneas:String(simultaneas||'0'),totalSemanas:String(totalSemanas),diasIniciales:String(diasIniciales),
-        diasFinales:String(diasFinales),ipc:'',source
+        diasFinales:String(diasFinales),diasIniciales138:String(diasIniciales138),diasFinales138:String(diasFinales138),empleador:String(metadata.employer||''),idAportante:String(metadata.contributorId||''),diasReportados:String(metadata.daysReported??''),diasCotizados:String(metadata.daysCotizados??''),ipc:'',source
       };
     }
-    function prepareLiquidationRows(rows1,pre1995Data,publicData) {
+    function prepareLiquidationRows(rows1,pre1995Data,publicData,post1995Data=[]) {
       const prepared=[];
-      for(const row of rows1) {
-        const semanas=localeNumber(row[3]),licencias=row[4]||'0,00',simultaneas=row[5]||'0,00',totalSemanas=row[6]||String(semanas);
-        prepared.push(liquidationRecord(row[0],row[1],row[2],row[3],licencias,simultaneas,totalSemanas,Math.round(semanas*7),Math.round(localeNumber(totalSemanas)*7),'1b.txt'));
+      if(post1995Data.length) {
+        assignMonthlySimultaneousDays(post1995Data,'daysColp');
+        assignMonthlySimultaneousDays(post1995Data,'days138');
+        for(const record of post1995Data) {
+          const weeksColp=record.daysColp/7,simColp=record.simultaneousDaysColp/7,totalColp=Math.max(0,weeksColp-simColp);
+          const finalDaysColp=Math.round(totalColp*7),finalDays138=Math.max(0,record.days138-record.simultaneousDays138);
+          prepared.push(liquidationRecord(record.desde,record.hastaColp,record.salary,weeksColp.toFixed(2).replace('.',','),'0,00',simColp.toFixed(2).replace('.',','),totalColp.toFixed(2).replace('.',','),record.daysColp,finalDaysColp,'Detalle posterior a 1995',record,record.days138,finalDays138));
+        }
+      } else {
+        // Compatibility with older Colpensiones PDFs that do not include the monthly detail table.
+        for(const row of rows1) {
+          const semanas=localeNumber(row[3]),licencias=row[4]||'0,00',simultaneas=row[5]||'0,00',totalSemanas=row[6]||String(semanas);
+          prepared.push(liquidationRecord(row[0],row[1],row[2],row[3],licencias,simultaneas,totalSemanas,Math.round(semanas*7),Math.round(localeNumber(totalSemanas)*7),'1b.txt',{employer:row[0]}));
+        }
       }
       for(const record of pre1995Data) {
         const row=record.txt;
-        prepared.push(liquidationRecord(row[1],row[2],row[3],row[4],row[5],row[6],row[7],record.days,record.days,'2b.txt'));
+        prepared.push(liquidationRecord(row[1],row[2],row[3],row[4],row[5],row[6],row[7],record.days,record.days,'2b.txt',{employer:row[0]},record.days,record.days));
       }
       for(const record of publicData) {
         const row=record.txt;
-        prepared.push(liquidationRecord(row[1],row[2],row[3],row[4],row[5],row[6],row[7],record.days,record.days,'3b.txt'));
+        prepared.push(liquidationRecord(row[1],row[2],row[3],row[4],row[5],row[6],row[7],record.days,record.days,'3b.txt',{employer:row[0],contributorId:record.id},record.days,record.days));
       }
       const dateKey=value=>{const parsed=parseDate(value);return parsed?parsed.getTime():Number.MAX_SAFE_INTEGER;};
       return prepared.sort((a,b)=>dateKey(a.fechaInicial)-dateKey(b.fechaInicial)||dateKey(a.fechaFinal)-dateKey(b.fechaFinal));
@@ -410,9 +481,12 @@
           throw new Error('Este archivo no corresponde a una historia laboral de Colpensiones. Verifica el fondo que emitió el PDF y selecciona la historia laboral de Colpensiones.');
         }
         const client=getClient(pages[0]||[]), employerRows=getEmployerSummary(pages), publicSummaryRecords=getPublicSummary(pages);
+        const affiliateId=client.find(([label])=>/n[uú]mero de documento/i.test(label))?.[1]||
+          documentText.match(/\bC\s+(\d{6,})\b/)?.[1]||'';
         const employerNames=new Map(publicSummaryRecords.map(record=>[record.id,record.values[0]]));
         const summaryFrom1995=employerRows.filter(row=>{const date=parseDate(row[1]);return date&&date>=new Date(1995,0,1);});
         const pre1995Data=getPre1995(pages), oldRows=pre1995Data.map(record=>record.txt), publicData=getPublicDetail(pages,employerNames), publicRows=publicData.map(record=>record.txt);
+        const post1995Data=getPost1995Detail(pages,affiliateId);
         // Las tablas de resumen, pagos anteriores a 1995 y tiempos públicos
         // son opcionales: la historia puede omitir cualquiera o todas ellas.
         // Solo se exige identificar al afiliado para aceptar la extracción.
@@ -431,12 +505,13 @@
         const rows1=summaryFrom1995.map(normalizeRow).map(stripCurrency);
         const rows2=oldRows.map(normalizeRow).map(stripCurrency);
         const rows3=publicRows.map(normalizeRow).map(row=>row.map((value,index)=>index===2?value.replace(/\$/g,'').replace(/,/g,'.'):value));
-        const liquidationRows=prepareLiquidationRows(rows1,pre1995Data,publicData);
+        const liquidationRows=prepareLiquidationRows(rows1,pre1995Data,publicData,post1995Data);
         // Resumen para cotejo en Liquidaciones: el valor oficial se lee del
         // renglón TOTAL SEMANAS COTIZADAS y se compara con las semanas cargadas.
         // Se muestra como verificación, no como corrección automática del reporte.
         const capturedWeeks=liquidationRows.reduce((sum,row)=>sum+(localeNumber(row.totalSemanas)||0),0);
-        const historySummary={client:Object.fromEntries(client.map(([label,value])=>[label,value])),reportedWeeks,capturedWeeks:Number(capturedWeeks.toFixed(2)),fileName:file.name,reportDate:issued};
+        const simultaneousMonths=[...new Set(post1995Data.filter(record=>record.simultaneousDaysColp>0||record.simultaneousDays138>0).map(record=>record.period))];
+        const historySummary={client:Object.fromEntries(client.map(([label,value])=>[label,value])),reportedWeeks,capturedWeeks:Number(capturedWeeks.toFixed(2)),fileName:file.name,reportDate:issued,liquidationSource:post1995Data.length?'Detalle de pagos posterior a 1995':'Resumen de empleadores (PDF sin detalle posterior a 1995)',post1995Records:post1995Data.length,simultaneousMonths};
         const outputs=[
           {name:'0.txt',text:makeText(file0),rows:client.length},
           {name:'1b.txt',text:makeText([`RESUMEN DESDE 1995 · ${issued}`,'',...spaceTable(columns,rows1)]),rows:rows1.length,tableRows:rows1},
@@ -450,7 +525,7 @@
           if(window.parent!==window) window.parent.postMessage({type:'xtractor-hl-liquidation-ready',payload:liquidationPayload},'*');
         }
         fileInfo.textContent=`${file.name} · ${pdf.numPages} páginas`;
-        showFiles(outputs); setStatus(liquidationRows.length?`Extracción terminada. Preparé ${liquidationRows.length} registros para Liquidación temporal. Los TXT conservan su formato. Usa «Ver» para revisarlos y descargarlos.`:'Extracción terminada. No se encontraron periodos para preparar en Liquidación temporal. Los TXT conservan su formato.','success');
+        showFiles(outputs); setStatus(liquidationRows.length?`Extracción terminada. Preparé ${liquidationRows.length} registros para Liquidación temporal${post1995Data.length?` usando el detalle mensual posterior a 1995 (${post1995Data.length} filas)`:' usando el resumen del reporte'}. Los TXT conservan su formato. Usa «Ver» para revisarlos y descargarlos.`:'Extracción terminada. No se encontraron periodos para preparar en Liquidación temporal. Los TXT conservan su formato.','success');
       } catch(error) {
         if(statusBox.textContent==='Lectura del PDF cancelada.') return;
         console.error(error); setStatus(error.message||'No se pudo leer el PDF.','error');
