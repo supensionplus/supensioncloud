@@ -840,10 +840,15 @@
     backdrop.addEventListener('click',event=>{if(event.target===backdrop)closePreview();});
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&backdrop.classList.contains('show'))closePreview();});
     const drop=document.querySelector('#historyDrop'),resolutionDrop=document.querySelector('#resolutionDrop');
-    const dragHasFiles=event=>Array.from(event.dataTransfer?.types||[]).includes('Files');
-    for(const name of ['dragenter','dragover']) window.addEventListener(name,event=>{if(!dragHasFiles(event))return;const zone=event.target.closest?.('.drop');if(!zone)return;event.preventDefault();event.stopPropagation();zone.style.borderColor='var(--teal)';},true);
-    window.addEventListener('dragleave',event=>{if(!dragHasFiles(event))return;const zone=event.target.closest?.('.drop');if(zone)zone.style.borderColor='';},true);
-    window.addEventListener('drop',event=>{if(!dragHasFiles(event))return;const zone=event.target.closest?.('.drop');if(!zone)return;event.preventDefault();event.stopPropagation();zone.style.borderColor='';const file=event.dataTransfer.files?.[0];if(!file)return;if(zone===resolutionDrop)handleResolutionFile(file);else if(zone===drop)extract(file).catch(error=>setStatus(error.message||'No se pudo iniciar la lectura del PDF.','error'));},true);
+    const dragHasFiles=event=>Boolean(event.dataTransfer&&(Array.from(event.dataTransfer.types||[]).includes('Files')||event.dataTransfer.files?.length));
+    // Prevent the browser from opening a dropped PDF in a new tab, including when
+    // the pointer crosses a child element or the drop lands just outside a zone.
+    for(const name of ['dragenter','dragover','drop'])window.addEventListener(name,event=>{if(dragHasFiles(event))event.preventDefault();},true);
+    for(const [zone,handler] of [[drop,file=>extract(file).catch(error=>setStatus(error.message||'No se pudo iniciar la lectura del PDF.','error'))],[resolutionDrop,file=>handleResolutionFile(file)]]){
+      for(const name of ['dragenter','dragover'])zone.addEventListener(name,event=>{if(!dragHasFiles(event))return;event.preventDefault();event.stopPropagation();if(event.dataTransfer)event.dataTransfer.dropEffect='copy';zone.style.borderColor='var(--teal)';});
+      zone.addEventListener('dragleave',event=>{event.stopPropagation();zone.style.borderColor='';});
+      zone.addEventListener('drop',event=>{if(!dragHasFiles(event))return;event.preventDefault();event.stopPropagation();zone.style.borderColor='';const file=event.dataTransfer?.files?.[0];if(file)handler(file);});
+    }
   </script>
 </body>
 </html>
