@@ -386,8 +386,12 @@
         const lastDay=new Date(Date.UTC(year,month,0)).getUTCDate();
         const desde=`01/${String(month).padStart(2,'0')}/${year}`;
         const hasta=`${String(lastDay).padStart(2,'0')}/${String(month).padStart(2,'0')}/${year}`;
-        const sem=weeks(dias);
-        out.push({txt:[employer||employerNames.get(id)||`Empleador ${id}`,desde,hasta,salario,sem,'0,00','0,00',sem],days:Number(dias),id,period:`${year}-${String(month).padStart(2,'0')}`,monthDays:lastDay});
+        // El anexo público de Colpensiones informa 30 días incluso cuando el
+        // ciclo fue el mes completo. En ese caso usamos los días calendario
+        // reales; cualquier otro valor (15, 18, 20, etc.) se conserva tal cual.
+        const reportedDays=Number(dias),calendarDays=reportedDays===30?lastDay:reportedDays;
+        const sem=weeks(calendarDays);
+        out.push({txt:[employer||employerNames.get(id)||`Empleador ${id}`,desde,hasta,salario,sem,'0,00','0,00',sem],days:calendarDays,reportedDays,id,period:`${year}-${String(month).padStart(2,'0')}`,monthDays:lastDay});
       }
       return out;
     }
