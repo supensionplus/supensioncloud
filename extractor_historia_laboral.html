@@ -37,6 +37,11 @@
     .week-control-result { margin:10px 0 0; color:var(--muted); font-size:13px; }
     .week-control-result.ok { color:#155e49; }
     .week-control-result.diff { color:#8e5c11; }
+    .week-audit-wrap { overflow-x:auto; margin:12px 0; }
+    .week-audit-table { width:100%; border-collapse:collapse; min-width:620px; background:var(--white); }
+    .week-audit-table th,.week-audit-table td { padding:9px 10px; border:1px solid var(--line); text-align:right; white-space:nowrap; }
+    .week-audit-table thead th { background:var(--pale); color:var(--ink); }
+    .week-audit-table th:first-child { text-align:left; white-space:normal; }
     .file { display:flex; gap:14px; align-items:center; justify-content:space-between; border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
     .file-title { font-weight:700; }
     .file-count { display:block; color:var(--muted); font-size:14px; }
@@ -204,28 +209,28 @@
     function readNumberedControls(pages){
       return {
         totalCotizadas:numberedControl(pages,10,text=>text.includes('TOTAL SEMANAS COTIZADAS')),
-        publicReported:numberedControl(pages,11,text=>text.includes('SEMANAS')&&text.includes('PUBLIC')&&!text.includes('SIMULT')),
-        publicSimultaneous:numberedControl(pages,25,text=>text.includes('SEMANAS')&&text.includes('PUBLIC')&&text.includes('SIMULT'))
+        publicReported:numberedControl(pages,21,text=>text.includes('SEMANAS')&&text.includes('REPORT')&&!text.includes('SIMULT')),
+        publicSimultaneous:numberedControl(pages,25,text=>text.includes('SEMANAS')&&text.includes('SIMULT')),
+        totalReportado:numberedControl(pages,26,text=>text.includes('SEMANAS')&&text.includes('TOTAL'))
       };
     }
     function weeksTotal(rows){return rows.reduce((sum,row)=>sum+(localeNumber(row[6])||0),0);}
     function renderWeekControls(audit){
       const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
       const fmt=value=>value===null||!Number.isFinite(Number(value))?'No identificado':Number(value).toFixed(2).replace('.',',');
-      const check=(title,expected,actual)=>{
-        if(expected===null||expected===undefined)return `<div class="week-control-result diff">${esc(title)}: no se pudo validar porque falta un numeral en el PDF.</div>`;
-        const difference=Number(actual)-Number(expected),matches=Math.abs(difference)<0.005;
-        return `<div class="week-control-result ${matches?'ok':'diff'}">${esc(title)}: ${matches?'coincide':`diferencia ${difference.toFixed(2).replace('.',',')} semanas`}.</div>`;
-      };
-      const publicExpected=audit.public11===null||audit.public25===null?null:audit.public11-audit.public25;
-      const items=[
-        ['[10] Semanas cotizadas',fmt(audit.total10)],['1b + 2b capturadas',fmt(audit.privateCaptured)],
-        ['[11] Semanas reportadas de tiempos públicos',fmt(audit.public11)],['[25] Semanas simultáneas públicas',fmt(audit.public25)],
-        ['Semanas brutas de 3b',fmt(audit.publicGrossCaptured)],['Simultáneas en columna 3b',fmt(audit.publicSimultaneousCaptured)],['3b después de simultáneas',fmt(audit.publicCaptured)],
-        ['[10] + [11] − [25]',fmt(audit.expectedCombined)],['1b + 2b + 3b',fmt(audit.combinedCaptured)]
+      const publicExpected=audit.public21===null||audit.public25===null?null:audit.public21-audit.public25;
+      const totalByFormula=audit.total10===null||publicExpected===null?null:audit.total10+publicExpected;
+      const difference=(actual,expected)=>actual===null||expected===null?'No identificado':fmt(actual-expected);
+      const rows=[
+        ['[10] Semanas del resumen privado',fmt(audit.total10),fmt(audit.privateCaptured),difference(audit.privateCaptured,audit.total10)],
+        ['[21] Semanas brutas de tiempos públicos',fmt(audit.public21),fmt(audit.publicGrossCaptured),difference(audit.publicGrossCaptured,audit.public21)],
+        ['[25] Semanas simultáneas públicas',fmt(audit.public25),fmt(audit.publicSimultaneousCaptured),difference(audit.publicSimultaneousCaptured,audit.public25)],
+        ['Públicas netas: [21] − [25]',fmt(publicExpected),fmt(audit.publicCaptured),difference(audit.publicCaptured,publicExpected)],
+        ['Total calculado: [10] + [21] − [25]',fmt(totalByFormula),fmt(audit.totalReportado),difference(audit.totalReportado,totalByFormula)],
+        ['[26] Total semanas reportadas',fmt(audit.totalReportado),fmt(audit.combinedCaptured),difference(audit.combinedCaptured,audit.totalReportado)]
       ];
       const periods=(audit.publicSimultaneousPeriods||[]).map(item=>`${item.period}: ${Number(item.weeks).toFixed(2).replace('.',',')} semanas · ${item.employer}`).join(' | ');
-      weekControls.innerHTML=`<h3>Control de semanas y tiempos públicos</h3><div class="week-control-grid">${items.map(([label,value])=>`<div class="week-control-item">${esc(label)}<strong>${esc(value)}</strong></div>`).join('')}</div>${check('Control privado: [10] frente a 1b + 2b',audit.total10,audit.privateCaptured)}${check('Control público bruto: [11] frente a semanas de 3b',audit.public11,audit.publicGrossCaptured)}${check('Control de simultáneas: [25] frente a Simultáneas de 3b',audit.public25,audit.publicSimultaneousCaptured)}${check('Control público neto: [11] − [25] frente al Total semanas de 3b',publicExpected,audit.publicCaptured)}${check('Control general: [10] + [11] − [25] frente a 1b + 2b + 3b',audit.expectedCombined,audit.combinedCaptured)}<div class="week-control-result">Simultaneidades asignadas a registros posteriores de 3b: ${esc(periods||'No se detectaron semanas simultáneas en tiempos públicos.')}</div>`;
+      weekControls.innerHTML=`<h3>Conciliación de semanas del PDF</h3><p>Compara cada numeral del documento con lo extraído. La diferencia se calcula como «capturado menos PDF».</p><div class="week-audit-wrap"><table class="week-audit-table"><thead><tr><th>Control</th><th>PDF / fórmula</th><th>Capturado</th><th>Diferencia</th></tr></thead><tbody>${rows.map(([label,expected,actual,diff])=>`<tr><th>${esc(label)}</th><td>${esc(expected)}</td><td>${esc(actual)}</td><td>${esc(diff)}</td></tr>`).join('')}</tbody></table></div><div class="week-control-result">Revisión privada [10] = 1b + 2b: ${esc(difference(audit.privateCaptured,audit.total10))} semanas.</div><div class="week-control-result">Revisión pública bruta [21] = semanas de 3b: ${esc(difference(audit.publicGrossCaptured,audit.public21))} semanas.</div><div class="week-control-result">Revisión simultáneas [25] = columna Simultáneas de 3b: ${esc(difference(audit.publicSimultaneousCaptured,audit.public25))} semanas.</div><div class="week-control-result">Revisión pública neta [21] − [25] = Total semanas de 3b: ${esc(difference(audit.publicCaptured,publicExpected))} semanas.</div><div class="week-control-result">Revisión final: [10] + [21] − [25] debe coincidir con [26] y con la suma de Total semanas de 1b + 2b + 3b.</div><div class="week-control-result">Simultaneidades asignadas a registros posteriores de 3b: ${esc(periods||'No se detectaron semanas simultáneas en tiempos públicos.')}</div>`;
       weekControls.hidden=false;
     }
     function getClient(rows) {
@@ -398,7 +403,7 @@
     function applyPublicSimultaneousWeeks(records){
       // Apply public-time overlaps before building 3b.txt. Each duplicate month
       // keeps its first occurrence; excess days are assigned as simultáneas to
-      // the later public record(s), matching controls [11] and [25].
+      // the later public record(s), matching controls [21] and [25].
       const periods=new Map();
       for(const record of records){
         record.simultaneousDays=0;
@@ -595,15 +600,16 @@
         const legacyReportedWeeks=reportedTotalRow?.items.map(item=>item.s).join(' ').match(/TOTAL\s+SEMANAS\s+COTIZADAS:\s*([\d.,]+)/i)?.[1]||'';
         const controlCombined=controlTotals.totalCotizadas.value!==null&&controlTotals.publicReported.value!==null&&controlTotals.publicSimultaneous.value!==null
           ?controlTotals.totalCotizadas.value+controlTotals.publicReported.value-controlTotals.publicSimultaneous.value:null;
-        const reportedWeeks=controlCombined===null?(controlTotals.totalCotizadas.raw||legacyReportedWeeks):controlCombined.toFixed(2).replace('.',',');
-        const reportedNumber=controlCombined===null?(reportedWeeks?localeNumber(reportedWeeks):null):controlCombined;
+        const reportedWeeks=controlTotals.totalReportado.raw||(controlCombined===null?(controlTotals.totalCotizadas.raw||legacyReportedWeeks):controlCombined.toFixed(2).replace('.',','));
+        const reportedNumber=controlTotals.totalReportado.value??controlCombined??(reportedWeeks?localeNumber(reportedWeeks):null);
         const lastContribution=[...employerRows,...pre1995Data.map(record=>record.txt),...publicData.map(record=>record.txt)].map(row=>({date:parseDate(row[2]),text:row[2]})).filter(item=>item.date).sort((a,b)=>b.date-a.date)[0]?.text||'';
         if(issued&&issued!=='No identificada')client.push(['Fecha de impresión',issued]);
         if(reportedWeeks)client.push(['Semanas totales reportadas',reportedWeeks]);
         if(lastContribution)client.push(['Última cotización reportada',lastContribution]);
         if(controlTotals.totalCotizadas.raw)client.push(['[10] Total semanas cotizadas',controlTotals.totalCotizadas.raw]);
-        if(controlTotals.publicReported.raw)client.push(['[11] Total semanas reportadas tiempos públicos',controlTotals.publicReported.raw]);
+        if(controlTotals.publicReported.raw)client.push(['[21] Total semanas reportadas tiempos públicos',controlTotals.publicReported.raw]);
         if(controlTotals.publicSimultaneous.raw)client.push(['[25] Total semanas simultáneas tiempos públicos',controlTotals.publicSimultaneous.raw]);
+        if(controlTotals.totalReportado.raw)client.push(['[26] Total semanas reportadas',controlTotals.totalReportado.raw]);
         const file0=[`HISTORIA LABORAL COLPENSIONES - DATOS DEL CLIENTE`,`Fecha del reporte: ${issued}`,'',...table(['Descripción','Valor'],client,':')];
         const columns=['F_DESDE','F_HASTA','SALARIO','SEMANAS','LICENCIAS','SIMULTANEAS','TOTAL_SEMANAS'];
         const normalizeRow=row=>row.slice(1).map(value=>String(value).replace(/\s+/g,''));
@@ -620,11 +626,11 @@
         const capturedWeeks=capturePeriods.reduce((sum,row)=>sum+(localeNumber(row[6])||0),0);
         const simultaneousMonths=[...new Set(post1995Data.filter(record=>record.simultaneousDaysColp>0||record.simultaneousDays138>0).map(record=>record.period))];
         const publicSimultaneousPeriods=publicData.filter(record=>record.simultaneousDays>0).map(record=>({period:record.period,employer:record.txt[0],weeks:Number((record.simultaneousDays/7).toFixed(2))}));
-        const controlAudit={total10:controlTotals.totalCotizadas.value,public11:controlTotals.publicReported.value,public25:controlTotals.publicSimultaneous.value,privateCaptured:Number(privateCapturedWeeks.toFixed(2)),publicGrossCaptured:Number(publicGrossCaptured.toFixed(2)),publicSimultaneousCaptured:Number(publicSimultaneousCaptured.toFixed(2)),publicCaptured:Number(publicCapturedWeeks.toFixed(2)),combinedCaptured:Number(capturedWeeks.toFixed(2)),expectedCombined:controlCombined===null?null:Number(controlCombined.toFixed(2)),publicSimultaneousPeriods};
+        const controlAudit={total10:controlTotals.totalCotizadas.value,public21:controlTotals.publicReported.value,public25:controlTotals.publicSimultaneous.value,totalReportado:controlTotals.totalReportado.value,privateCaptured:Number(privateCapturedWeeks.toFixed(2)),publicGrossCaptured:Number(publicGrossCaptured.toFixed(2)),publicSimultaneousCaptured:Number(publicSimultaneousCaptured.toFixed(2)),publicCaptured:Number(publicCapturedWeeks.toFixed(2)),combinedCaptured:Number(capturedWeeks.toFixed(2)),expectedCombined:controlCombined===null?null:Number(controlCombined.toFixed(2)),publicSimultaneousPeriods};
         const historySummary={client:Object.fromEntries(client.map(([label,value])=>[label,value])),reportedWeeks,capturedWeeks:Number(capturedWeeks.toFixed(2)),fileName:file.name,reportDate:issued,liquidationSource:post1995Data.length?'Detalle de pagos posterior a 1995':'Resumen de empleadores (PDF sin detalle posterior a 1995)',post1995Records:post1995Data.length,pre1995Records:rows2.length,publicRecords:rows3.length,records1Txt:capturePeriods.length,simultaneousMonths,controlAudit};
         renderWeekControls(controlAudit);
-        const publicExpected=controlAudit.public11===null||controlAudit.public25===null?null:controlAudit.public11-controlAudit.public25;
-        captureExcelBase={clientText:makeText(file0),fileName:file.name,suggestedName:'Historia_Colpensiones.xlsx',summary:{reportedWeeks,capturedWeeks:Number(capturedWeeks.toFixed(2)),difference:reportedNumber===null?'':Number((reportedNumber-capturedWeeks).toFixed(2)),controls:{'[10] + [11] − [25]':controlAudit.expectedCombined??'No identificado','1b + 2b frente a [10]':controlAudit.total10===null?'No identificado':(controlAudit.privateCaptured-controlAudit.total10).toFixed(2),'Semanas brutas 3b frente a [11]':controlAudit.public11===null?'No identificado':(controlAudit.publicGrossCaptured-controlAudit.public11).toFixed(2),'Simultáneas 3b frente a [25]':controlAudit.public25===null?'No identificado':(controlAudit.publicSimultaneousCaptured-controlAudit.public25).toFixed(2),'3b neto frente a [11] − [25]':publicExpected===null?'No identificado':(controlAudit.publicCaptured-publicExpected).toFixed(2),'1b + 2b + 3b frente al control general':controlAudit.expectedCombined===null?'No identificado':(controlAudit.combinedCaptured-controlAudit.expectedCombined).toFixed(2),'Simultaneidades detectadas en 3b':publicSimultaneousPeriods.map(item=>`${item.period} ${item.weeks} semanas`).join(', ')||'Ninguna'}}};
+        const publicExpected=controlAudit.public21===null||controlAudit.public25===null?null:controlAudit.public21-controlAudit.public25;
+        captureExcelBase={clientText:makeText(file0),fileName:file.name,suggestedName:'Historia_Colpensiones.xlsx',summary:{reportedWeeks,capturedWeeks:Number(capturedWeeks.toFixed(2)),difference:reportedNumber===null?'':Number((reportedNumber-capturedWeeks).toFixed(2)),controls:{'[10] + [21] − [25]':controlAudit.expectedCombined??'No identificado','Fórmula frente a [26]':controlAudit.totalReportado===null||controlAudit.expectedCombined===null?'No identificado':(controlAudit.totalReportado-controlAudit.expectedCombined).toFixed(2),'1b + 2b frente a [10]':controlAudit.total10===null?'No identificado':(controlAudit.privateCaptured-controlAudit.total10).toFixed(2),'Semanas brutas 3b frente a [21]':controlAudit.public21===null?'No identificado':(controlAudit.publicGrossCaptured-controlAudit.public21).toFixed(2),'Simultáneas 3b frente a [25]':controlAudit.public25===null?'No identificado':(controlAudit.publicSimultaneousCaptured-controlAudit.public25).toFixed(2),'3b neto frente a [21] − [25]':publicExpected===null?'No identificado':(controlAudit.publicCaptured-publicExpected).toFixed(2),'1b + 2b + 3b frente a [26]':controlAudit.totalReportado===null?'No identificado':(controlAudit.combinedCaptured-controlAudit.totalReportado).toFixed(2),'Simultaneidades detectadas en 3b':publicSimultaneousPeriods.map(item=>`${item.period} ${item.weeks} semanas`).join(', ')||'Ninguna'}}};
         const outputs=[
           {name:'0.txt',text:makeText(file0),rows:client.length},
           {name:'1b.txt',text:makeText([`RESUMEN DESDE 1995 · ${issued}`,'',...spaceTable(columns,rows1)]),rows:rows1.length,tableRows:rows1},
