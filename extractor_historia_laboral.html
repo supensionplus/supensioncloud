@@ -103,7 +103,7 @@
         <section id="weekControls" class="week-controls" aria-live="polite" hidden></section>
         <div id="files" class="files"></div>
         <div class="combine-row"><button id="combineButton" class="combine-button" type="button">Combinar</button></div>
-        <p class="small">Las semanas de 2b.txt y 3b.txt se calculan desde los días ÷ 7. Los archivos 1b, 2b y 3b conservan sus semanas brutas; el consolidado revisa los cruces de fechas entre todas las secciones y refleja las simultáneas en 1.txt. Puedes cambiar el nombre sugerido al guardar.</p>
+        <p class="small">Las semanas de 2b.txt y 3b.txt se calculan desde los días ÷ 7. Los archivos 1b, 2b y 3b conservan sus semanas brutas; el consolidado suma los días por mes y solo refleja como simultáneas el excedente sobre los días reales del mes. Puedes cambiar el nombre sugerido al guardar.</p>
         <div id="excelExportActions" class="new-history-row"></div>
         <div class="new-history-row"><button id="newHistoryButton" class="new-history-button" type="button">Nueva historia laboral</button></div>
       </section>
@@ -218,37 +218,64 @@
     function weeksTotal(rows){return rows.reduce((sum,row)=>sum+(localeNumber(row[6])||0),0);}
     function fixedWeeks(value){return Number(value||0).toFixed(2).replace('.',',');}
     function consolidateRows(entries){
-      const seenDays=new Map();
       const ordered=entries.map((entry,index)=>({row:[...(Array.isArray(entry)?entry:entry.row)],source:Array.isArray(entry)?'':entry.source||'',index}))
         .sort((a,b)=>{
           const key=value=>{const date=parseDate(value);return date?date.getTime():Number.MAX_SAFE_INTEGER;};
           const priority={ '1b':0,'2b':1,'3b':2 };
           return key(a.row[0])-key(b.row[0])||(priority[a.source]??9)-(priority[b.source]??9)||key(a.row[1])-key(b.row[1])||a.index-b.index;
         });
-      const conflicts=[];let simultaneousDays=0,crossSourceDays=0;
+      const monthGroups=new Map(),conflicts=[];let simultaneousDays=0;
       for(const entry of ordered){
         const row=entry.row,start=parseDate(row[0]),end=parseDate(row[1]);
         const grossWeeks=localeNumber(row[3]),licenseWeeks=localeNumber(row[4]);
         const availableDays=Math.max(0,Math.round((grossWeeks-licenseWeeks)*7));
-        let overlaps=0,credited=0;
+        const segments=[];
         if(start&&end&&end>=start){
-          for(let day=new Date(start);day<=end&&credited<availableDays;day.setDate(day.getDate()+1)){
-            const key=`${day.getFullYear()}-${String(day.getMonth()+1).padStart(2,'0')}-${String(day.getDate()).padStart(2,'0')}`;
-            if(seenDays.has(key)){
-              overlaps++;
-              if(entry.source&&seenDays.get(key)!==entry.source)crossSourceDays++;
-            }else seenDays.set(key,entry.source);
-            credited++;
+          for(let monthStart=new Date(start.getFullYear(),start.getMonth(),1);monthStart<=end;monthStart.setMonth(monthStart.getMonth()+1)){
+            const monthEnd=new Date(monthStart.getFullYear(),monthStart.getMonth()+1,0);
+            const segmentStart=start>monthStart?start:monthStart,segmentEnd=end<monthEnd?end:monthEnd;
+            const segmentDays=Math.floor((Date.UTC(segmentEnd.getFullYear(),segmentEnd.getMonth(),segmentEnd.getDate())-Date.UTC(segmentStart.getFullYear(),segmentStart.getMonth(),segmentStart.getDate()))/86400000)+1;
+            if(segmentDays>0)segments.push({key:`${monthStart.getFullYear()}-${String(monthStart.getMonth()+1).padStart(2,'0')}`,monthDays:monthEnd.getDate(),days:segmentDays});
           }
         }
-        const simultaneousWeeks=overlaps/7;
+        const spanDays=segments.reduce((sum,segment)=>sum+segment.days,0),allocatableDays=Math.min(availableDays,spanDays);
+        if(spanDays>0&&allocatableDays>0){
+          let allocated=0;
+          const allocations=segments.map((segment,index)=>{
+            const exact=allocatableDays*segment.days/spanDays,days=Math.floor(exact);allocated+=days;
+            return {...segment,index,segmentDays:segment.days,days,remainder:exact-days};
+          });
+          for(const allocation of [...allocations].sort((a,b)=>b.remainder-a.remainder||a.index-b.index)){
+            if(allocated>=allocatableDays)break;
+            if(allocation.days<allocation.segmentDays){allocation.days++;allocated++;}
+          }
+          for(const allocation of allocations){
+            const list=monthGroups.get(allocation.key)||[];
+            list.push({entry,days:allocation.days,monthDays:allocation.monthDays});
+            monthGroups.set(allocation.key,list);
+          }
+        }
+        entry.simultaneousDays=0;
+      }
+      for(const list of monthGroups.values()){
+        const monthDays=list[0].monthDays;
+        let excess=Math.max(0,list.reduce((sum,item)=>sum+item.days,0)-monthDays);
+        for(const item of [...list].reverse()){
+          if(excess<=0)break;
+          const deduction=Math.min(item.days,excess);
+          item.entry.simultaneousDays+=deduction;excess-=deduction;
+        }
+      }
+      for(const entry of ordered){
+        const row=entry.row,grossWeeks=localeNumber(row[3]),licenseWeeks=localeNumber(row[4]);
+        const simultaneousWeeks=entry.simultaneousDays/7;
         row[5]=fixedWeeks(simultaneousWeeks);
         row[6]=fixedWeeks(Math.max(0,grossWeeks-licenseWeeks-simultaneousWeeks));
-        simultaneousDays+=overlaps;
-        if(overlaps)conflicts.push({desde:row[0],hasta:row[1],weeks:simultaneousWeeks,source:entry.source});
+        simultaneousDays+=entry.simultaneousDays;
+        if(entry.simultaneousDays)conflicts.push({desde:row[0],hasta:row[1],weeks:simultaneousWeeks,source:entry.source});
         entry.row=row;
       }
-      return {rows:ordered.map(entry=>entry.row),conflicts,simultaneousWeeks:simultaneousDays/7,crossSourceWeeks:crossSourceDays/7,totalWeeks:ordered.reduce((sum,entry)=>sum+localeNumber(entry.row[6]),0)};
+      return {rows:ordered.map(entry=>entry.row),conflicts,simultaneousWeeks:simultaneousDays/7,totalWeeks:ordered.reduce((sum,entry)=>sum+localeNumber(entry.row[6]),0)};
     }
     function renderWeekControls(audit){
       const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -265,7 +292,7 @@
         ['[26] frente al 1.txt final',fmt(audit.totalReportado),fmt(audit.combinedCaptured),difference(audit.combinedCaptured,audit.totalReportado)]
       ];
       const periods=(audit.publicSimultaneousPeriods||[]).map(item=>`${item.desde}${item.hasta&&item.hasta!==item.desde?`–${item.hasta}`:''}: ${Number(item.weeks).toFixed(2).replace('.',',')} semanas`).join(' | ');
-      weekControls.innerHTML=`<h3>Conciliación de semanas del PDF</h3><p>Los archivos 1b, 2b y 3b mantienen las semanas sin descuentos. Aquí se compara el cálculo posterior al consolidado. La diferencia es «capturado menos PDF».</p><div class="week-audit-wrap"><table class="week-audit-table"><thead><tr><th>Control</th><th>PDF / fórmula</th><th>Capturado</th><th>Diferencia</th></tr></thead><tbody>${rows.map(([label,expected,actual,diff])=>`<tr><th>${esc(label)}</th><td>${esc(expected)}</td><td>${esc(actual)}</td><td>${esc(diff)}</td></tr>`).join('')}</tbody></table></div><div class="week-control-result">[10] compara el resumen privado con 1b + 2b después de resolver simultaneidades entre esos periodos.</div><div class="week-control-result">[25] compara las simultáneas del resumen con las detectadas dentro de 3b. El 1.txt además detecta cruces entre 1b, 2b y 3b.</div><div class="week-control-result">Semanas simultáneas entre secciones descontadas en 1.txt: ${esc(fmt(audit.crossSectionSimultaneousWeeks))}.</div><div class="week-control-result">Cruces públicos detectados: ${esc(periods||'Ninguno')}.</div><div class="week-control-result">El total final es la suma de Total semanas del 1.txt; compáralo con [26] y revisa la diferencia indicada.</div>`;
+      weekControls.innerHTML=`<h3>Conciliación de semanas del PDF</h3><p>Los archivos 1b, 2b y 3b mantienen las semanas sin descuentos. En el consolidado se suman los días acreditados por cada mes y solo se descuentan los que superen los días reales de ese mes. La diferencia es «capturado menos PDF».</p><div class="week-audit-wrap"><table class="week-audit-table"><thead><tr><th>Control</th><th>PDF / fórmula</th><th>Capturado</th><th>Diferencia</th></tr></thead><tbody>${rows.map(([label,expected,actual,diff])=>`<tr><th>${esc(label)}</th><td>${esc(expected)}</td><td>${esc(actual)}</td><td>${esc(diff)}</td></tr>`).join('')}</tbody></table></div><div class="week-control-result">[10] compara el resumen privado con 1b + 2b después de resolver simultaneidades entre esos periodos.</div><div class="week-control-result">[25] compara las simultáneas del resumen con las detectadas dentro de 3b. El 1.txt además revisa el total mensual combinado de 1b, 2b y 3b.</div><div class="week-control-result">Semanas simultáneas entre secciones descontadas en 1.txt: ${esc(fmt(audit.crossSectionSimultaneousWeeks))}.</div><div class="week-control-result">Excesos públicos detectados: ${esc(periods||'Ninguno')}.</div><div class="week-control-result">Si los días sumados en un mes no superan su duración real, no se descuenta simultaneidad. El total final es la suma de Total semanas del 1.txt; compáralo con [26] y revisa la diferencia indicada.</div>`;
       weekControls.hidden=false;
     }
     function getClient(rows) {
@@ -688,7 +715,7 @@
     document.querySelector('#combineButton').addEventListener('click',()=>{
       const parts=generatedFiles.filter(file=>['1b.txt','2b.txt','3b.txt'].includes(file.name));
       if(parts.length!==3) { setStatus('Primero carga un PDF para generar 1b.txt, 2b.txt y 3b.txt.','error'); return; }
-      if(!window.confirm('Se combinarán 1b.txt, 2b.txt y 3b.txt, se revisarán los días repetidos entre sus periodos y se preparará el 1.txt definitivo. ¿Deseas continuar?')) return;
+      if(!window.confirm('Se combinarán 1b.txt, 2b.txt y 3b.txt. Solo se descontarán los días que excedan la duración real de cada mes y se preparará el 1.txt definitivo. ¿Deseas continuar?')) return;
       const bySource=Object.fromEntries(parts.map(file=>[file.name.replace('.txt',''),file.tableRows||[]]));
       const privateEntries=[...(bySource['1b']||[]).map(row=>({row,source:'1b'})),...(bySource['2b']||[]).map(row=>({row,source:'2b'}))];
       const publicEntries=(bySource['3b']||[]).map(row=>({row,source:'3b'}));
