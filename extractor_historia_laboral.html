@@ -89,7 +89,7 @@
     <section class="card" aria-labelledby="title">
       <div class="eyebrow">Herramienta local</div>
       <h1 id="title">Extraer historia laboral</h1>
-      <p class="intro">Selecciona una historia laboral unificada de Colpensiones. El nombre del PDF no afecta la extracción: el sistema reconoce el contenido y sus secciones. Al cargarla se preparan <b>0.txt</b>, <b>1b.txt</b>, <b>2b.txt</b> y <b>3b.txt</b>. Usa «Ver» para revisar cada sección. Después puedes combinarlos en un archivo único.</p>
+      <p class="intro">Selecciona una historia laboral unificada de Colpensiones. El nombre del PDF no afecta la extracción: el sistema reconoce el contenido y sus secciones. Al cargarla se preparan <b>0.txt</b>, <b>1b.txt</b>, <b>2b.txt</b> y <b>3b.txt</b> sin descontar semanas simultáneas. Al combinar, se comparan los periodos de las tres secciones y las simultáneas se descuentan únicamente en el <b>1.txt</b> final.</p>
       <label class="drop" for="pdfFile">
         <strong>Selecciona o arrastra aquí un PDF</strong>
         <span>El procesamiento comienza al elegir el archivo.</span>
@@ -103,7 +103,7 @@
         <section id="weekControls" class="week-controls" aria-live="polite" hidden></section>
         <div id="files" class="files"></div>
         <div class="combine-row"><button id="combineButton" class="combine-button" type="button">Combinar</button></div>
-        <p class="small">Las semanas calculadas en 2b.txt y 3b.txt son días ÷ 7, redondeadas a dos decimales. Puedes cambiar el nombre sugerido al guardar. El selector de ubicación depende de las funciones disponibles en tu navegador.</p>
+        <p class="small">Las semanas de 2b.txt y 3b.txt se calculan desde los días ÷ 7. Los archivos 1b, 2b y 3b conservan sus semanas brutas; el consolidado revisa los cruces de fechas entre todas las secciones y refleja las simultáneas en 1.txt. Puedes cambiar el nombre sugerido al guardar.</p>
         <div id="excelExportActions" class="new-history-row"></div>
         <div class="new-history-row"><button id="newHistoryButton" class="new-history-button" type="button">Nueva historia laboral</button></div>
       </section>
@@ -145,6 +145,7 @@
     let activeFile=null;
     let generatedFiles=[];
     let captureExcelBase=null;
+    let weekControlState=null;
 
     function setStatus(message,kind='') { statusBox.textContent=message; statusBox.className=`status show ${kind}`; }
     function groupRows(items) {
@@ -215,6 +216,40 @@
       };
     }
     function weeksTotal(rows){return rows.reduce((sum,row)=>sum+(localeNumber(row[6])||0),0);}
+    function fixedWeeks(value){return Number(value||0).toFixed(2).replace('.',',');}
+    function consolidateRows(entries){
+      const seenDays=new Map();
+      const ordered=entries.map((entry,index)=>({row:[...(Array.isArray(entry)?entry:entry.row)],source:Array.isArray(entry)?'':entry.source||'',index}))
+        .sort((a,b)=>{
+          const key=value=>{const date=parseDate(value);return date?date.getTime():Number.MAX_SAFE_INTEGER;};
+          const priority={ '1b':0,'2b':1,'3b':2 };
+          return key(a.row[0])-key(b.row[0])||(priority[a.source]??9)-(priority[b.source]??9)||key(a.row[1])-key(b.row[1])||a.index-b.index;
+        });
+      const conflicts=[];let simultaneousDays=0,crossSourceDays=0;
+      for(const entry of ordered){
+        const row=entry.row,start=parseDate(row[0]),end=parseDate(row[1]);
+        const grossWeeks=localeNumber(row[3]),licenseWeeks=localeNumber(row[4]);
+        const availableDays=Math.max(0,Math.round((grossWeeks-licenseWeeks)*7));
+        let overlaps=0,credited=0;
+        if(start&&end&&end>=start){
+          for(let day=new Date(start);day<=end&&credited<availableDays;day.setDate(day.getDate()+1)){
+            const key=`${day.getFullYear()}-${String(day.getMonth()+1).padStart(2,'0')}-${String(day.getDate()).padStart(2,'0')}`;
+            if(seenDays.has(key)){
+              overlaps++;
+              if(entry.source&&seenDays.get(key)!==entry.source)crossSourceDays++;
+            }else seenDays.set(key,entry.source);
+            credited++;
+          }
+        }
+        const simultaneousWeeks=overlaps/7;
+        row[5]=fixedWeeks(simultaneousWeeks);
+        row[6]=fixedWeeks(Math.max(0,grossWeeks-licenseWeeks-simultaneousWeeks));
+        simultaneousDays+=overlaps;
+        if(overlaps)conflicts.push({desde:row[0],hasta:row[1],weeks:simultaneousWeeks,source:entry.source});
+        entry.row=row;
+      }
+      return {rows:ordered.map(entry=>entry.row),conflicts,simultaneousWeeks:simultaneousDays/7,crossSourceWeeks:crossSourceDays/7,totalWeeks:ordered.reduce((sum,entry)=>sum+localeNumber(entry.row[6]),0)};
+    }
     function renderWeekControls(audit){
       const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
       const fmt=value=>value===null||!Number.isFinite(Number(value))?'No identificado':Number(value).toFixed(2).replace('.',',');
@@ -222,15 +257,15 @@
       const totalByFormula=audit.total10===null||publicExpected===null?null:audit.total10+publicExpected;
       const difference=(actual,expected)=>actual===null||expected===null?'No identificado':fmt(actual-expected);
       const rows=[
-        ['[10] Semanas del resumen privado',fmt(audit.total10),fmt(audit.privateCaptured),difference(audit.privateCaptured,audit.total10)],
+        ['[10] Semanas privadas netas',fmt(audit.total10),fmt(audit.privateCaptured),difference(audit.privateCaptured,audit.total10)],
         ['[21] Semanas brutas de tiempos públicos',fmt(audit.public21),fmt(audit.publicGrossCaptured),difference(audit.publicGrossCaptured,audit.public21)],
-        ['[25] Semanas simultáneas públicas',fmt(audit.public25),fmt(audit.publicSimultaneousCaptured),difference(audit.publicSimultaneousCaptured,audit.public25)],
+        ['[25] Simultáneas dentro de tiempos públicos',fmt(audit.public25),fmt(audit.publicSimultaneousCaptured),difference(audit.publicSimultaneousCaptured,audit.public25)],
         ['Públicas netas: [21] − [25]',fmt(publicExpected),fmt(audit.publicCaptured),difference(audit.publicCaptured,publicExpected)],
-        ['Total calculado: [10] + [21] − [25]',fmt(totalByFormula),fmt(audit.totalReportado),difference(audit.totalReportado,totalByFormula)],
-        ['[26] Total semanas reportadas',fmt(audit.totalReportado),fmt(audit.combinedCaptured),difference(audit.combinedCaptured,audit.totalReportado)]
+        ['Fórmula: [10] + [21] − [25]',fmt(totalByFormula),fmt(audit.totalReportado),difference(audit.totalReportado,totalByFormula)],
+        ['[26] frente al 1.txt final',fmt(audit.totalReportado),fmt(audit.combinedCaptured),difference(audit.combinedCaptured,audit.totalReportado)]
       ];
-      const periods=(audit.publicSimultaneousPeriods||[]).map(item=>`${item.period}: ${Number(item.weeks).toFixed(2).replace('.',',')} semanas · ${item.employer}`).join(' | ');
-      weekControls.innerHTML=`<h3>Conciliación de semanas del PDF</h3><p>Compara cada numeral del documento con lo extraído. La diferencia se calcula como «capturado menos PDF».</p><div class="week-audit-wrap"><table class="week-audit-table"><thead><tr><th>Control</th><th>PDF / fórmula</th><th>Capturado</th><th>Diferencia</th></tr></thead><tbody>${rows.map(([label,expected,actual,diff])=>`<tr><th>${esc(label)}</th><td>${esc(expected)}</td><td>${esc(actual)}</td><td>${esc(diff)}</td></tr>`).join('')}</tbody></table></div><div class="week-control-result">Revisión privada [10] = 1b + 2b: ${esc(difference(audit.privateCaptured,audit.total10))} semanas.</div><div class="week-control-result">Revisión pública bruta [21] = semanas de 3b: ${esc(difference(audit.publicGrossCaptured,audit.public21))} semanas.</div><div class="week-control-result">Revisión simultáneas [25] = columna Simultáneas de 3b: ${esc(difference(audit.publicSimultaneousCaptured,audit.public25))} semanas.</div><div class="week-control-result">Revisión pública neta [21] − [25] = Total semanas de 3b: ${esc(difference(audit.publicCaptured,publicExpected))} semanas.</div><div class="week-control-result">Revisión final: [10] + [21] − [25] debe coincidir con [26] y con la suma de Total semanas de 1b + 2b + 3b.</div><div class="week-control-result">Simultaneidades asignadas a registros posteriores de 3b: ${esc(periods||'No se detectaron semanas simultáneas en tiempos públicos.')}</div>`;
+      const periods=(audit.publicSimultaneousPeriods||[]).map(item=>`${item.desde}${item.hasta&&item.hasta!==item.desde?`–${item.hasta}`:''}: ${Number(item.weeks).toFixed(2).replace('.',',')} semanas`).join(' | ');
+      weekControls.innerHTML=`<h3>Conciliación de semanas del PDF</h3><p>Los archivos 1b, 2b y 3b mantienen las semanas sin descuentos. Aquí se compara el cálculo posterior al consolidado. La diferencia es «capturado menos PDF».</p><div class="week-audit-wrap"><table class="week-audit-table"><thead><tr><th>Control</th><th>PDF / fórmula</th><th>Capturado</th><th>Diferencia</th></tr></thead><tbody>${rows.map(([label,expected,actual,diff])=>`<tr><th>${esc(label)}</th><td>${esc(expected)}</td><td>${esc(actual)}</td><td>${esc(diff)}</td></tr>`).join('')}</tbody></table></div><div class="week-control-result">[10] compara el resumen privado con 1b + 2b después de resolver simultaneidades entre esos periodos.</div><div class="week-control-result">[25] compara las simultáneas del resumen con las detectadas dentro de 3b. El 1.txt además detecta cruces entre 1b, 2b y 3b.</div><div class="week-control-result">Semanas simultáneas entre secciones descontadas en 1.txt: ${esc(fmt(audit.crossSectionSimultaneousWeeks))}.</div><div class="week-control-result">Cruces públicos detectados: ${esc(periods||'Ninguno')}.</div><div class="week-control-result">El total final es la suma de Total semanas del 1.txt; compáralo con [26] y revisa la diferencia indicada.</div>`;
       weekControls.hidden=false;
     }
     function getClient(rows) {
@@ -400,35 +435,33 @@
       }
       return out;
     }
-    function applyPublicSimultaneousWeeks(records){
-      // Apply public-time overlaps before building 3b.txt. Each duplicate month
-      // keeps its first occurrence; excess days are assigned as simultáneas to
-      // the later public record(s), matching controls [21] and [25].
-      const periods=new Map();
+    function preparePublicGrossWeeks(records){
+      // 3b.txt conserva las semanas brutas. Los cruces se calculan una sola vez
+      // al combinar 1b, 2b y 3b, porque también pueden cruzarse con periodos privados.
       for(const record of records){
         record.simultaneousDays=0;
         record.eligibleDays=Math.min(Math.max(0,record.days||0),record.monthDays||0);
-        // txt incluye el empleador en la posición 0; por eso semanas está en
-        // 4, licencias en 5, simultáneas en 6 y total en 7. No sobrescribir salario (3).
+        // txt incluye el empleador en la posición 0; semanas está en 4,
+        // licencias en 5, simultáneas en 6 y total en 7.
         record.txt[4]=weeks(record.days);
         record.txt[5]='0,00';record.txt[6]='0,00';record.txt[7]=record.txt[4];
-        const list=periods.get(record.period)||[];list.push(record);periods.set(record.period,list);
-      }
-      for(const list of periods.values()){
-        if(new Set(list.map(record=>record.id)).size<2)continue;
-        const monthDays=list[0].monthDays;
-        let excess=Math.max(0,list.reduce((sum,record)=>sum+record.eligibleDays,0)-monthDays);
-        for(const record of [...list].reverse()){
-          if(excess<=0)break;
-          const deduction=Math.min(record.eligibleDays,excess);
-          record.simultaneousDays=deduction;excess-=deduction;
-          const weeksInitial=record.days/7,weeksSimultaneous=deduction/7;
-          record.txt[4]=weeksInitial.toFixed(2).replace('.',',');
-          record.txt[6]=weeksSimultaneous.toFixed(2).replace('.',',');
-          record.txt[7]=Math.max(0,weeksInitial-weeksSimultaneous).toFixed(2).replace('.',',');
-        }
       }
       return records;
+    }
+    function publicDataForLiquidation(records){
+      const copies=records.map(record=>({...record,txt:[...record.txt],simultaneousDays:0})),byMonth=new Map();
+      for(const record of copies){const list=byMonth.get(record.period)||[];list.push(record);byMonth.set(record.period,list);}
+      for(const list of byMonth.values()){
+        if(new Set(list.map(record=>record.id)).size<2)continue;
+        let excess=Math.max(0,list.reduce((sum,record)=>sum+Math.min(record.days,record.monthDays),0)-list[0].monthDays);
+        for(const record of [...list].reverse()){
+          if(excess<=0)break;
+          const deduction=Math.min(record.days,excess);record.simultaneousDays=deduction;excess-=deduction;
+          const gross=record.days/7,sim=deduction/7;
+          record.txt[4]=gross.toFixed(2).replace('.',',');record.txt[6]=sim.toFixed(2).replace('.',',');record.txt[7]=Math.max(0,gross-sim).toFixed(2).replace('.',',');
+        }
+      }
+      return copies;
     }
     function localeNumber(value) {
       const text=String(value??'').trim();
@@ -564,7 +597,7 @@
     }
     async function extract(file) {
       results.classList.remove('show'); weekControls.hidden=true; weekControls.replaceChildren(); generatedFiles=[];
-      captureExcelBase=null;window.SupensionExcelExport?.clearCapture();
+      captureExcelBase=null;weekControlState=null;window.SupensionExcelExport?.clearCapture();
       if(!file||!(await isPdfFile(file))) { setStatus('El archivo elegido no parece ser un PDF válido. El nombre puede ser cualquiera; se valida el contenido del archivo.','error'); return; }
       setStatus('Leyendo el PDF y preparando los cuatro archivos…');
       try {
@@ -589,7 +622,7 @@
           documentText.match(/\bC\s+(\d{6,})\b/)?.[1]||'';
         const employerNames=new Map(publicSummaryRecords.map(record=>[record.id,record.values[0]]));
         const summaryFrom1995=employerRows.filter(row=>{const date=parseDate(row[1]);return date&&date>=new Date(1995,0,1);});
-        const pre1995Data=getPre1995(pages), oldRows=pre1995Data.map(record=>record.txt), publicData=applyPublicSimultaneousWeeks(getPublicDetail(pages,employerNames)), publicRows=publicData.map(record=>record.txt);
+        const pre1995Data=getPre1995(pages), oldRows=pre1995Data.map(record=>record.txt), publicData=preparePublicGrossWeeks(getPublicDetail(pages,employerNames)), publicRows=publicData.map(record=>record.txt), publicLiquidationData=publicDataForLiquidation(publicData);
         const post1995Data=getPost1995Detail(pages,affiliateId);
         // Las tablas de resumen, pagos anteriores a 1995 y tiempos públicos
         // son opcionales: la historia puede omitir cualquiera o todas ellas.
@@ -614,23 +647,27 @@
         const columns=['F_DESDE','F_HASTA','SALARIO','SEMANAS','LICENCIAS','SIMULTANEAS','TOTAL_SEMANAS'];
         const normalizeRow=row=>row.slice(1).map(value=>String(value).replace(/\s+/g,''));
         const stripCurrency=row=>row.map((value,index)=>index===2?value.replace(/\$/g,''):value);
-        const rows1=summaryFrom1995.map(normalizeRow).map(stripCurrency);
-        const rows2=oldRows.map(normalizeRow).map(stripCurrency);
+        const withoutSimultaneous=row=>{
+          const clean=[...row],gross=localeNumber(row[3]),licences=localeNumber(row[4]);
+          clean[5]='0,00';clean[6]=fixedWeeks(Math.max(0,gross-licences));
+          return clean;
+        };
+        const rows1Raw=summaryFrom1995.map(normalizeRow).map(stripCurrency);
+        const rows1=rows1Raw.map(withoutSimultaneous);
+        const rows2=oldRows.map(normalizeRow).map(stripCurrency).map(withoutSimultaneous);
         const rows3=publicRows.map(normalizeRow).map(row=>row.map((value,index)=>index===2?value.replace(/\$/g,'').replace(/,/g,'.'):value));
-        const liquidationRows=prepareLiquidationRows(rows1,pre1995Data,publicData,post1995Data);
+        const liquidationRows=prepareLiquidationRows(rows1Raw,pre1995Data,publicLiquidationData,post1995Data);
         const capturePeriods=[...rows1,...rows2,...rows3].sort((a,b)=>{
           const key=value=>{const date=parseDate(value);return date?date.getTime():Number.MAX_SAFE_INTEGER;};
           return key(a[0])-key(b[0])||key(a[1])-key(b[1]);
         });
-        const privateCapturedWeeks=weeksTotal(rows1)+weeksTotal(rows2),publicCapturedWeeks=weeksTotal(rows3),publicGrossCaptured=rows3.reduce((sum,row)=>sum+(localeNumber(row[3])||0),0),publicSimultaneousCaptured=rows3.reduce((sum,row)=>sum+(localeNumber(row[5])||0),0);
-        const capturedWeeks=capturePeriods.reduce((sum,row)=>sum+(localeNumber(row[6])||0),0);
-        const simultaneousMonths=[...new Set(post1995Data.filter(record=>record.simultaneousDaysColp>0||record.simultaneousDays138>0).map(record=>record.period))];
-        const publicSimultaneousPeriods=publicData.filter(record=>record.simultaneousDays>0).map(record=>({period:record.period,employer:record.txt[0],weeks:Number((record.simultaneousDays/7).toFixed(2))}));
-        const controlAudit={total10:controlTotals.totalCotizadas.value,public21:controlTotals.publicReported.value,public25:controlTotals.publicSimultaneous.value,totalReportado:controlTotals.totalReportado.value,privateCaptured:Number(privateCapturedWeeks.toFixed(2)),publicGrossCaptured:Number(publicGrossCaptured.toFixed(2)),publicSimultaneousCaptured:Number(publicSimultaneousCaptured.toFixed(2)),publicCaptured:Number(publicCapturedWeeks.toFixed(2)),combinedCaptured:Number(capturedWeeks.toFixed(2)),expectedCombined:controlCombined===null?null:Number(controlCombined.toFixed(2)),publicSimultaneousPeriods};
-        const historySummary={client:Object.fromEntries(client.map(([label,value])=>[label,value])),reportedWeeks,capturedWeeks:Number(capturedWeeks.toFixed(2)),fileName:file.name,reportDate:issued,liquidationSource:post1995Data.length?'Detalle de pagos posterior a 1995':'Resumen de empleadores (PDF sin detalle posterior a 1995)',post1995Records:post1995Data.length,pre1995Records:rows2.length,publicRecords:rows3.length,records1Txt:capturePeriods.length,simultaneousMonths,controlAudit};
-        renderWeekControls(controlAudit);
-        const publicExpected=controlAudit.public21===null||controlAudit.public25===null?null:controlAudit.public21-controlAudit.public25;
-        captureExcelBase={clientText:makeText(file0),fileName:file.name,suggestedName:'Historia_Colpensiones.xlsx',summary:{reportedWeeks,capturedWeeks:Number(capturedWeeks.toFixed(2)),difference:reportedNumber===null?'':Number((reportedNumber-capturedWeeks).toFixed(2)),controls:{'[10] + [21] − [25]':controlAudit.expectedCombined??'No identificado','Fórmula frente a [26]':controlAudit.totalReportado===null||controlAudit.expectedCombined===null?'No identificado':(controlAudit.totalReportado-controlAudit.expectedCombined).toFixed(2),'1b + 2b frente a [10]':controlAudit.total10===null?'No identificado':(controlAudit.privateCaptured-controlAudit.total10).toFixed(2),'Semanas brutas 3b frente a [21]':controlAudit.public21===null?'No identificado':(controlAudit.publicGrossCaptured-controlAudit.public21).toFixed(2),'Simultáneas 3b frente a [25]':controlAudit.public25===null?'No identificado':(controlAudit.publicSimultaneousCaptured-controlAudit.public25).toFixed(2),'3b neto frente a [21] − [25]':publicExpected===null?'No identificado':(controlAudit.publicCaptured-publicExpected).toFixed(2),'1b + 2b + 3b frente a [26]':controlAudit.totalReportado===null?'No identificado':(controlAudit.combinedCaptured-controlAudit.totalReportado).toFixed(2),'Simultaneidades detectadas en 3b':publicSimultaneousPeriods.map(item=>`${item.period} ${item.weeks} semanas`).join(', ')||'Ninguna'}}};
+        const controlAudit={total10:controlTotals.totalCotizadas.value,public21:controlTotals.publicReported.value,public25:controlTotals.publicSimultaneous.value,totalReportado:controlTotals.totalReportado.value,expectedCombined:controlCombined===null?null:Number(controlCombined.toFixed(2))};
+        const liquidationCapturedWeeks=liquidationRows.reduce((sum,record)=>sum+(localeNumber(record.totalSemanas)||0),0);
+        const historySummary={client:Object.fromEntries(client.map(([label,value])=>[label,value])),reportedWeeks,capturedWeeks:Number(liquidationCapturedWeeks.toFixed(2)),fileName:file.name,reportDate:issued,liquidationSource:post1995Data.length?'Detalle de pagos posterior a 1995':'Resumen de empleadores (PDF sin detalle posterior a 1995)',post1995Records:post1995Data.length,pre1995Records:rows2.length,publicRecords:rows3.length,records1Txt:capturePeriods.length,simultaneousMonths:[],controlAudit};
+        weekControlState={controlAudit,reportedNumber,reportedWeeks,fileName:file.name};
+        weekControls.hidden=false;
+        weekControls.innerHTML='<h3>Conciliación de semanas</h3><p>1b.txt, 2b.txt y 3b.txt se generan sin descuentos por simultaneidad. Pulsa «Combinar» para revisar los cruces entre las tres secciones, generar el 1.txt definitivo y mostrar aquí las diferencias frente a los numerales [10], [21], [25] y [26].</p>';
+        captureExcelBase={clientText:makeText(file0),fileName:file.name,suggestedName:'Historia_Colpensiones.xlsx',summary:{reportedWeeks,capturedWeeks:'Pendiente de combinar',difference:'',controls:{'Control final':'Se calculará al consolidar 1b + 2b + 3b en 1.txt'}}};
         const outputs=[
           {name:'0.txt',text:makeText(file0),rows:client.length},
           {name:'1b.txt',text:makeText([`RESUMEN DESDE 1995 · ${issued}`,'',...spaceTable(columns,rows1)]),rows:rows1.length,tableRows:rows1},
@@ -642,7 +679,7 @@
         try { localStorage.setItem('supension-cloud-colpensiones-liquidation-pending',JSON.stringify(liquidationPayload)); } catch {}
         if(window.parent!==window) window.parent.postMessage({type:'xtractor-hl-liquidation-ready',payload:liquidationPayload},'*');
         fileInfo.textContent=`${file.name} · ${pdf.numPages} páginas`;
-        showFiles(outputs); setStatus(liquidationRows.length?`Extracción terminada. Preparé ${liquidationRows.length} registros para Liquidación temporal${post1995Data.length?` usando el detalle mensual posterior a 1995 (${post1995Data.length} filas)`:' usando el resumen del reporte'}. Los TXT conservan su formato. Usa «Ver» para revisarlos y descargarlos.`:'Extracción terminada. No se encontraron periodos para preparar en Liquidación temporal. Los TXT conservan su formato.','success');
+        showFiles(outputs); setStatus(liquidationRows.length?`Extracción terminada. Preparé ${liquidationRows.length} registros para Liquidación temporal${post1995Data.length?` usando el detalle mensual posterior a 1995 (${post1995Data.length} filas)`:' usando el resumen del reporte'}. 1b.txt, 2b.txt y 3b.txt quedan sin descuentos de simultaneidad; estos se calculan al combinar el 1.txt.`:'Extracción terminada. No se encontraron periodos para preparar en Liquidación temporal.','success');
       } catch(error) {
         if(statusBox.textContent==='Lectura del PDF cancelada.') return;
         console.error(error); setStatus(error.message||'No se pudo leer el PDF.','error');
@@ -651,21 +688,32 @@
     document.querySelector('#combineButton').addEventListener('click',()=>{
       const parts=generatedFiles.filter(file=>['1b.txt','2b.txt','3b.txt'].includes(file.name));
       if(parts.length!==3) { setStatus('Primero carga un PDF para generar 1b.txt, 2b.txt y 3b.txt.','error'); return; }
-      if(!window.confirm('¿Está seguro? Se combinarán 1b.txt, 2b.txt y 3b.txt en un solo 1.txt.')) return;
-      const headers=['F_DESDE','F_HASTA','SALARIO','SEMANAS','LICENCIAS','SIMULTANEAS','TOTAL_SEMANAS'];
-      const combinedRows=parts.flatMap(file=>file.tableRows||[]).sort((a,b)=>{
-        const key=value=>{const date=parseDate(value);return date?date.getTime():Number.MAX_SAFE_INTEGER;};
-        return key(a[0])-key(b[0])||key(a[1])-key(b[1]);
-      });
+      if(!window.confirm('Se combinarán 1b.txt, 2b.txt y 3b.txt, se revisarán los días repetidos entre sus periodos y se preparará el 1.txt definitivo. ¿Deseas continuar?')) return;
+      const bySource=Object.fromEntries(parts.map(file=>[file.name.replace('.txt',''),file.tableRows||[]]));
+      const privateEntries=[...(bySource['1b']||[]).map(row=>({row,source:'1b'})),...(bySource['2b']||[]).map(row=>({row,source:'2b'}))];
+      const publicEntries=(bySource['3b']||[]).map(row=>({row,source:'3b'}));
+      const privateAudit=consolidateRows(privateEntries),publicAudit=consolidateRows(publicEntries);
+      const allAudit=consolidateRows([...privateEntries,...publicEntries]);
+      const combinedRows=allAudit.rows;
+      const base=weekControlState?.controlAudit||{};
+      const finalAudit={...base,privateCaptured:privateAudit.totalWeeks,publicGrossCaptured:publicEntries.reduce((sum,entry)=>sum+localeNumber(entry.row[3]),0),publicSimultaneousCaptured:publicAudit.simultaneousWeeks,publicCaptured:publicAudit.totalWeeks,combinedCaptured:allAudit.totalWeeks,crossSectionSimultaneousWeeks:Math.max(0,allAudit.simultaneousWeeks-privateAudit.simultaneousWeeks-publicAudit.simultaneousWeeks),publicSimultaneousPeriods:publicAudit.conflicts};
+      renderWeekControls(finalAudit);
       const file={name:'1.txt',text:makeText(combinedRows.map(row=>row.join(' '))),rows:combinedRows.length,tableRows:combinedRows};
       generatedFiles=generatedFiles.filter(item=>item.name!=='1.txt');
       generatedFiles.push(file); showFiles(generatedFiles);
-      if(captureExcelBase)window.SupensionExcelExport?.setCapture({...captureExcelBase,periodText:file.text});
-      setStatus('Listo: los archivos se combinaron en 1.txt. Usa «Ver» para revisarlo y «Descargar» para elegir dónde guardarlo.','success');
+      if(captureExcelBase){
+        const expectedCombined=finalAudit.expectedCombined,reportTotal=finalAudit.totalReportado;
+        const controls={'1b + 2b neto frente a [10]':finalAudit.total10===null?'No identificado':(finalAudit.privateCaptured-finalAudit.total10).toFixed(2),'3b bruto frente a [21]':finalAudit.public21===null?'No identificado':(finalAudit.publicGrossCaptured-finalAudit.public21).toFixed(2),'Simultáneas internas de 3b frente a [25]':finalAudit.public25===null?'No identificado':(finalAudit.publicSimultaneousCaptured-finalAudit.public25).toFixed(2),'[21] − [25] frente al 3b neto':finalAudit.public21===null||finalAudit.public25===null?'No identificado':(finalAudit.publicCaptured-(finalAudit.public21-finalAudit.public25)).toFixed(2),'[10] + [21] − [25] frente a [26]':reportTotal===null||expectedCombined===null?'No identificado':(reportTotal-expectedCombined).toFixed(2),'1.txt final frente a [26]':reportTotal===null?'No identificado':(finalAudit.combinedCaptured-reportTotal).toFixed(2),'Simultáneas entre secciones descontadas en 1.txt':finalAudit.crossSectionSimultaneousWeeks.toFixed(2),'Semanas totales capturadas en 1.txt':finalAudit.combinedCaptured.toFixed(2)};
+        const difference=weekControlState?.reportedNumber==null?'':Number((finalAudit.combinedCaptured-weekControlState.reportedNumber).toFixed(2));
+        captureExcelBase={...captureExcelBase,summary:{reportedWeeks:weekControlState?.reportedWeeks||'No identificado',capturedWeeks:finalAudit.combinedCaptured,difference,controls}};
+        window.SupensionExcelExport?.setCapture({...captureExcelBase,periodText:file.text});
+      }
+      if(weekControlState)weekControlState.finalAudit=finalAudit;
+      setStatus(`Listo: generé el 1.txt definitivo con simultaneidades calculadas entre 1b, 2b y 3b. Se descontaron ${fixedWeeks(finalAudit.crossSectionSimultaneousWeeks)} semanas por cruces entre secciones. Usa «Ver» para revisar el consolidado y «Descargar» para elegir dónde guardarlo.`,'success');
       openPreview(file);
     });
     document.querySelector('#newHistoryButton').addEventListener('click',()=>{
-      closePreview(); input.value=''; generatedFiles=[]; captureExcelBase=null;window.SupensionExcelExport?.clearCapture();filesBox.replaceChildren(); fileInfo.textContent=''; results.classList.remove('show'); weekControls.hidden=true;
+      closePreview(); input.value=''; generatedFiles=[]; captureExcelBase=null;weekControlState=null;window.SupensionExcelExport?.clearCapture();filesBox.replaceChildren(); fileInfo.textContent=''; results.classList.remove('show'); weekControls.hidden=true;
       setStatus('Listo para cargar una nueva historia laboral.','success');
       window.scrollTo({top:0,behavior:'smooth'});
       if(window.parent!==window) window.parent.postMessage({type:'xtractor-hl-scroll-top'},'*');
