@@ -46,6 +46,10 @@
     .overlap-box strong { display:block; margin-bottom:4px; }
     .overlap-box ul { margin:7px 0 0; padding-left:22px; }
     .footer-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:18px; }
+    .excel-export-section { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-top:20px; padding:16px 18px; border:1px solid var(--line); border-radius:12px; background:var(--pale); }
+    .excel-export-copy strong { display:block; font-size:16px; }
+    .excel-export-copy span { display:block; color:var(--muted); font-size:13px; }
+    .excel-export-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:8px; min-width:min(100%,280px); }
     .secondary { color:var(--teal); border:1px solid var(--teal); background:transparent; }
     .secondary:hover { color:#fff; }
     .modal-backdrop { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:18px; background:#102431a8; z-index:5; }
@@ -104,6 +108,7 @@
         <p class="note">La comparación usa el total consolidado del encabezado y lo contrasta con los periodos oficiales de Porvenir y los registros de entidades públicas. En estos últimos se asigna salario 1, como se indicó. Se toma la tabla del sistema de bonos pensionales y se omite la columna auxiliar reconocida por el afiliado para no duplicar periodos.</p>
         <div id="overlapBox" class="overlap-box" role="status" aria-live="polite"></div>
         <p class="note">Los periodos agrupados en el PDF se conservan en una línea por registro. Las semanas se calculan como días cotizados ÷ 7, con dos decimales; el TXT lleva campos separados por espacios y no incluye encabezados. En el nuevo formato, 0.txt toma los datos y el resumen de la primera página, y 1.txt comienza con los periodos mensuales desde la segunda página.</p>
+        <div class="excel-export-section"><div class="excel-export-copy"><strong>Descargar historia laboral en Excel</strong><span>Incluye los datos de 0.txt y los periodos del 1.txt en hojas separadas. No necesitas descargar el TXT por separado.</span></div><div id="excelExportActions"></div></div>
         <div class="footer-actions"><button id="newHistory" class="secondary" type="button">Nueva historia laboral</button></div>
       </section>
     </section>
@@ -114,9 +119,9 @@
     <p id="downloadStatus" class="download-status" role="status" aria-live="polite"></p>
     <div class="modal-actions"><label class="filename-label" for="downloadFileName">Guardar como<input id="downloadFileName" type="text" value="1.txt" autocomplete="off"></label><button id="downloadButton" type="button">Descargar</button></div>
   </section></div>
-  <script src="vendor/supension_excel_export.js?v=20261214-2"></script>
+  <script src="vendor/supension_excel_export.js?v=20261214-3"></script>
   <script>
-    window.SupensionExcelExport?.mount('#results .footer-actions');
+    window.SupensionExcelExport?.mount('#excelExportActions');
     const embedded=new URLSearchParams(location.search).has('embed');
     if(embedded){
       document.documentElement.classList.add('embedded');
