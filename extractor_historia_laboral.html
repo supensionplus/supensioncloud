@@ -112,7 +112,6 @@
           <input id="pdfFile" type="file" accept="application/pdf,.pdf">
         </label>
       </div>
-      <div class="combine-row"><button id="processHistoryButton" class="combine-button" type="button" disabled>Procesar historia laboral</button></div>
       <div id="resolutionSection" class="resolution-section" hidden>
         <p class="small">La historia ya quedó consolidada en 1.txt. Si tienes una resolución de Colpensiones, cárgala ahora para agregar sus semanas reconocidas y datos informativos al Excel.</p>
         <label id="resolutionDrop" class="drop" for="resolutionFile">
@@ -159,7 +158,6 @@
     const PDFJS_VERSION='5.6.205';
     const CDN=`https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build`;
     const input=document.querySelector('#pdfFile');
-    const processHistoryButton=document.querySelector('#processHistoryButton');
     const resolutionSection=document.querySelector('#resolutionSection');
     const resolutionInput=document.querySelector('#resolutionFile');
     const resolutionStatus=document.querySelector('#resolutionStatus');
@@ -179,7 +177,6 @@
     let captureExcelBase=null;
     let weekControlState=null;
     let resolutionData=null;
-    let pendingHistoryFile=null;
 
     function setStatus(message,kind='') { statusBox.textContent=message; statusBox.className=`status show ${kind}`; }
     function groupRows(items) {
@@ -827,7 +824,7 @@
       setStatus(`El 1.txt definitivo está listo. Se descontaron ${fixedWeeks(finalAudit.crossSectionSimultaneousWeeks)} semanas por cruces entre secciones. Puedes descargar el Excel ahora; no necesitas descargar el TXT por separado. Si quieres revisar o guardar el TXT, usa «Ver» en su fila.`,'success');
     });
     document.querySelector('#newHistoryButton').addEventListener('click',()=>{
-      closePreview(); input.value=''; resolutionInput.value='';resolutionData=null;pendingHistoryFile=null;processHistoryButton.disabled=true;processHistoryButton.textContent='Procesar historia laboral';resolutionSection.hidden=true;setResolutionStatus('Puedes omitirla si no hay resolución.');generatedFiles=[]; captureExcelBase=null;weekControlState=null;excelExportSection.hidden=true;window.SupensionExcelExport?.clearCapture();filesBox.replaceChildren(); fileInfo.textContent=''; results.classList.remove('show'); weekControls.hidden=true;
+      closePreview(); input.value=''; resolutionInput.value='';resolutionData=null;resolutionSection.hidden=true;setResolutionStatus('Puedes omitirla si no hay resolución.');generatedFiles=[]; captureExcelBase=null;weekControlState=null;excelExportSection.hidden=true;window.SupensionExcelExport?.clearCapture();filesBox.replaceChildren(); fileInfo.textContent=''; results.classList.remove('show'); weekControls.hidden=true;
       setStatus('Listo para cargar una nueva historia laboral.','success');
       window.scrollTo({top:0,behavior:'smooth'});
       if(window.parent!==window) window.parent.postMessage({type:'xtractor-hl-scroll-top'},'*');
@@ -841,18 +838,12 @@
         updateExcelResolution();
       }catch(error){resolutionData=null;setResolutionStatus(error.message||'No se pudo leer la resolución.','error');updateExcelResolution();}
     }
-    function selectHistoryFile(file){
+    function startHistoryProcessing(file){
       if(!file)return;
-      pendingHistoryFile=file;processHistoryButton.disabled=false;processHistoryButton.textContent='Procesar historia laboral';
-      results.classList.remove('show');weekControls.hidden=true;excelExportSection.hidden=true;resolutionSection.hidden=true;generatedFiles=[];captureExcelBase=null;weekControlState=null;resolutionData=null;resolutionInput.value='';setResolutionStatus('Puedes omitirla si no hay resolución.');window.SupensionExcelExport?.clearCapture();filesBox.replaceChildren();fileInfo.textContent='';
-      setStatus(`Archivo seleccionado: ${file.name}. Pulsa «Procesar historia laboral» para comenzar.`,'success');
+      resolutionSection.hidden=true;
+      extract(file).catch(error=>setStatus(error.message||'No se pudo iniciar la lectura del PDF.','error'));
     }
-    input.addEventListener('change',event=>{const file=event.target.files?.[0];input.value='';selectHistoryFile(file);});
-    processHistoryButton.addEventListener('click',async()=>{
-      if(!pendingHistoryFile)return;
-      const file=pendingHistoryFile;processHistoryButton.disabled=true;processHistoryButton.textContent='Procesando…';
-      try{await extract(file);}finally{processHistoryButton.textContent=generatedFiles.length?'Historia procesada':'Reintentar proceso';processHistoryButton.disabled=Boolean(generatedFiles.length);}
-    });
+    input.addEventListener('change',event=>{const file=event.target.files?.[0];input.value='';startHistoryProcessing(file);});
     resolutionInput.addEventListener('change',event=>{const file=event.target.files?.[0];resolutionInput.value='';handleResolutionFile(file);});
     document.querySelector('#closeTop').addEventListener('click',closePreview);
     document.querySelector('#closeBottom').addEventListener('click',closePreview);
@@ -864,7 +855,7 @@
     // Prevent the browser from opening a dropped PDF in a new tab, including when
     // the pointer crosses a child element or the drop lands just outside a zone.
     for(const name of ['dragenter','dragover','drop'])window.addEventListener(name,event=>{if(dragHasFiles(event))event.preventDefault();},true);
-    for(const [zone,handler] of [[drop,selectHistoryFile],[resolutionDrop,file=>handleResolutionFile(file)]]){
+    for(const [zone,handler] of [[drop,startHistoryProcessing],[resolutionDrop,file=>handleResolutionFile(file)]]){
       for(const name of ['dragenter','dragover'])zone.addEventListener(name,event=>{if(!dragHasFiles(event))return;event.preventDefault();event.stopPropagation();if(event.dataTransfer)event.dataTransfer.dropEffect='copy';zone.style.borderColor='var(--teal)';});
       zone.addEventListener('dragleave',event=>{event.stopPropagation();zone.style.borderColor='';});
       zone.addEventListener('drop',event=>{if(!dragHasFiles(event))return;event.preventDefault();event.stopPropagation();zone.style.borderColor='';const file=event.dataTransfer?.files?.[0];if(file)handler(file);});
