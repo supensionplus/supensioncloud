@@ -43,10 +43,10 @@
   }
   function worksheet(rows,periods){
     const body=rows.map((row,r)=>`<row r="${r+1}">${row.map((value,c)=>{
-      const ref=`${columnName(c)}${r+1}`,header=r===0;
+      const ref=`${columnName(c)}${r+1}`,header=r===0||['Control','Conciliación de semanas del PDF','Datos informativos de la resolución'].includes(String(row[0]??''));
       return cellXml(value,ref,header?2:0,periods&&r>0?(c<2?'date':c>1?'number':'text'):'text');
     }).join('')}</row>`).join('');
-    const lastCol=columnName(Math.max(0,(rows[0]||[]).length-1));
+    const lastCol=columnName(Math.max(0,...rows.map(row=>row.length-1)));
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><sheetData>${body}</sheetData><autoFilter ref="A1:${lastCol}${Math.max(1,rows.length)}"/></worksheet>`;
   }
   function join(parts){const length=parts.reduce((sum,part)=>sum+part.length,0),output=new Uint8Array(length);let offset=0;for(const part of parts){output.set(part,offset);offset+=part.length;}return output;}
@@ -65,6 +65,19 @@
   function workbookBlob(data){
     const client=parseClient(data.clientText),periods=parsePeriods(data.periodText),summary=data.summary||{};
     const info=[['Descripción','Valor'],...client,['',''],['Resumen de la creación',''],['Archivo PDF',data.fileName||''],['Fecha de creación',new Date().toLocaleString('es-CO')],['Registros en 1.txt',periods.length],['Semanas reportadas en historia',summary.reportedWeeks??'No identificadas'],['Semanas capturadas en 1.txt',summary.capturedWeeks??''],['Diferencia (reportadas − capturadas)',summary.difference??'']];
+    if(data.weekComparison?.rows){
+      info.push(['',''],['Conciliación de semanas del PDF','','','',''],[...data.weekComparison.headers,'Resolución Colpensiones (semanas)']);
+      const resolution=data.resolution||null;
+      for(const row of data.weekComparison.rows){
+        const isTotal=/\[26\]|total/i.test(String(row[0]||''));
+        info.push([...row,resolution?(isTotal?(resolution.weeks??''):0):'']);
+      }
+      const resolutionFields=data.resolution?.fields||[
+        ['Archivo de resolución',''],['Nombre de la persona',''],['Documento de identidad',''],['Número de resolución',''],['Radicado',''],['Fecha de resolución',''],['Tipo de prestación',''],['Semanas reconocidas',''],['Fecha de primera mesada / disfrute',''],['IBL',''],['Tasa de reemplazo',''],['Valor de primera mesada',''],['Método o periodo del IBL',''],['Normas aplicables',''],['Retroactivo - mesadas',''],['Retroactivo - descuentos de salud',''],['Retroactivo - valor a pagar','']
+      ];
+      info.push(['',''],['Datos informativos de la resolución','']);
+      for(const [label,value] of resolutionFields)info.push([label,value??'']);
+    }
     for(const [label,value] of Object.entries(summary.controls||{}))info.push([label,value??'No identificado']);
     const headings=['Fecha inicial','Fecha final','Salario','Semanas','Licencias','Simultáneas','Total semanas'];
     const detail=[headings,...periods];

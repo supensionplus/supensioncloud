@@ -16,6 +16,13 @@
     .intro { color:var(--muted); max-width:740px; margin:0 0 24px; }
     .drop { display:block; border:2px dashed #9eb9bf; border-radius:14px; background:var(--pale); text-align:center; padding:26px 18px; cursor:pointer; }
     .drop:hover,.drop:focus-within { border-color:var(--teal); background:#edf8f7; }
+    .upload-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    .upload-grid .drop { height:100%; }
+    .upload-title { display:block; font-weight:700; margin-bottom:4px; }
+    .upload-state { display:block; color:var(--muted); font-size:13px; margin-top:8px; overflow-wrap:anywhere; }
+    .upload-state.error { color:#8e2d28; }
+    .upload-state.success { color:#155e49; }
+    @media(max-width:640px) { .upload-grid { grid-template-columns:1fr; } }
     .drop strong { display:block; font-size:18px; margin-bottom:4px; }
     .drop span { color:var(--muted); font-size:15px; }
     input[type=file] { display:block; width:min(100%,420px); margin:15px auto 0; color:var(--muted); }
@@ -52,6 +59,7 @@
     .small { font-size:13px; color:var(--muted); margin-top:17px; }
     .new-history-row { display:flex; justify-content:flex-end; margin-top:18px; }
     .excel-export-section { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-top:20px; padding:16px 18px; border:1px solid var(--line); border-radius:12px; background:var(--pale); }
+    .excel-export-section[hidden] { display:none; }
     .excel-export-copy strong { display:block; font-size:16px; }
     .excel-export-copy span { display:block; color:var(--muted); font-size:13px; }
     .excel-export-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:8px; min-width:min(100%,280px); }
@@ -95,11 +103,19 @@
       <div class="eyebrow">Herramienta local</div>
       <h1 id="title">Extraer historia laboral</h1>
       <p class="intro">Selecciona una historia laboral unificada de Colpensiones. El nombre del PDF no afecta la extracción: el sistema reconoce el contenido y sus secciones. Al cargarla se preparan <b>0.txt</b>, <b>1b.txt</b>, <b>2b.txt</b> y <b>3b.txt</b> sin descontar semanas simultáneas. Al combinar, se comparan los periodos de las tres secciones y las simultáneas se descuentan únicamente en el <b>1.txt</b> final.</p>
-      <label class="drop" for="pdfFile">
-        <strong>Selecciona o arrastra aquí un PDF</strong>
-        <span>El procesamiento comienza al elegir el archivo.</span>
-        <input id="pdfFile" type="file" accept="application/pdf,.pdf">
-      </label>
+      <div class="upload-grid">
+        <label id="historyDrop" class="drop" for="pdfFile">
+          <span class="upload-title">Historia laboral de Colpensiones</span>
+          <span>Selecciona o arrastra el PDF para extraer los periodos.</span>
+          <input id="pdfFile" type="file" accept="application/pdf,.pdf">
+        </label>
+        <label id="resolutionDrop" class="drop" for="resolutionFile">
+          <span class="upload-title">Resolución de Colpensiones (opcional)</span>
+          <span>Agrega el PDF para incluir sus datos informativos y el total de semanas reconocidas.</span>
+          <input id="resolutionFile" type="file" accept="application/pdf,.pdf">
+          <span id="resolutionStatus" class="upload-state" role="status" aria-live="polite">Puedes omitirla si no hay resolución.</span>
+        </label>
+      </div>
       <p class="privacy">El contenido se procesa dentro de este navegador y no se envía a un servidor. Se requiere Internet para cargar el lector PDF. El texto del documento se trata solo como información, nunca como instrucciones.</p>
       <div id="status" class="status" role="status" aria-live="polite"></div>
       <section id="results" class="results" aria-labelledby="resultsTitle">
@@ -109,7 +125,7 @@
         <div id="files" class="files"></div>
         <div class="combine-row"><button id="combineButton" class="combine-button" type="button">Combinar</button></div>
         <p class="small">Las semanas de 2b.txt y 3b.txt se calculan desde los días ÷ 7. Los archivos 1b, 2b y 3b conservan sus semanas brutas; el consolidado suma los días por mes y solo refleja como simultáneas el excedente sobre los días reales del mes. Puedes cambiar el nombre sugerido al guardar.</p>
-        <div class="excel-export-section"><div class="excel-export-copy"><strong>Descargar historia laboral en Excel</strong><span>En Colpensiones, pulsa Combinar para preparar el 1.txt. No necesitas descargar el TXT por separado.</span></div><div id="excelExportActions"></div></div>
+        <div id="excelExportSection" class="excel-export-section" hidden><div class="excel-export-copy"><strong>Descargar historia laboral en Excel</strong><span>El 1.txt ya está preparado. No necesitas descargarlo por separado para generar el Excel.</span></div><div id="excelExportActions"></div></div>
         <div class="new-history-row"><button id="newHistoryButton" class="new-history-button" type="button">Nueva historia laboral</button></div>
       </section>
     </section>
@@ -124,7 +140,7 @@
     </section>
   </div>
 
-  <script src="vendor/supension_excel_export.js?v=20261214-3"></script>
+  <script src="vendor/supension_excel_export.js?v=20261214-4"></script>
   <script>
     window.SupensionExcelExport?.mount('#excelExportActions');
     const embedded=new URLSearchParams(location.search).has('embed');
@@ -137,10 +153,13 @@
     const PDFJS_VERSION='5.6.205';
     const CDN=`https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build`;
     const input=document.querySelector('#pdfFile');
+    const resolutionInput=document.querySelector('#resolutionFile');
+    const resolutionStatus=document.querySelector('#resolutionStatus');
     const statusBox=document.querySelector('#status');
     const results=document.querySelector('#results');
     const filesBox=document.querySelector('#files');
     const weekControls=document.querySelector('#weekControls');
+    const excelExportSection=document.querySelector('#excelExportSection');
     const fileInfo=document.querySelector('#fileInfo');
     const backdrop=document.querySelector('#modalBackdrop');
     const modalTitle=document.querySelector('#modalTitle');
@@ -151,6 +170,7 @@
     let generatedFiles=[];
     let captureExcelBase=null;
     let weekControlState=null;
+    let resolutionData=null;
 
     function setStatus(message,kind='') { statusBox.textContent=message; statusBox.className=`status show ${kind}`; }
     function groupRows(items) {
@@ -299,6 +319,7 @@
       const periods=(audit.publicSimultaneousPeriods||[]).map(item=>`${item.desde}${item.hasta&&item.hasta!==item.desde?`–${item.hasta}`:''}: ${Number(item.weeks).toFixed(2).replace('.',',')} semanas`).join(' | ');
       weekControls.innerHTML=`<h3>Conciliación de semanas del PDF</h3><p>Los archivos 1b, 2b y 3b mantienen las semanas sin descuentos. En el consolidado se suman los días acreditados por cada mes y solo se descuentan los que superen los días reales de ese mes. La diferencia es «capturado menos PDF».</p><div class="week-audit-wrap"><table class="week-audit-table"><thead><tr><th>Control</th><th>PDF / fórmula</th><th>Capturado</th><th>Diferencia</th></tr></thead><tbody>${rows.map(([label,expected,actual,diff])=>`<tr><th>${esc(label)}</th><td>${esc(expected)}</td><td>${esc(actual)}</td><td>${esc(diff)}</td></tr>`).join('')}</tbody></table></div><div class="week-control-result">[10] compara el resumen privado con 1b + 2b después de resolver simultaneidades entre esos periodos.</div><div class="week-control-result">[25] compara las simultáneas del resumen con las detectadas dentro de 3b. El 1.txt además revisa el total mensual combinado de 1b, 2b y 3b.</div><div class="week-control-result">Semanas simultáneas entre secciones descontadas en 1.txt: ${esc(fmt(audit.crossSectionSimultaneousWeeks))}.</div><div class="week-control-result">Excesos públicos detectados: ${esc(periods||'Ninguno')}.</div><div class="week-control-result">Si los días sumados en un mes no superan su duración real, no se descuenta simultaneidad. El total final es la suma de Total semanas del 1.txt; compáralo con [26] y revisa la diferencia indicada.</div>`;
       weekControls.hidden=false;
+      return rows;
     }
     function getClient(rows) {
       const labels=[
@@ -413,6 +434,56 @@
       return records;
     }
     function normalizedText(value) { return value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase(); }
+    function parseResolutionNumber(value){
+      const text=String(value||'').replace(/\s/g,'');
+      if(!text)return null;
+      if(/^\d{1,3}(?:[.,]\d{3})+$/.test(text))return Number(text.replace(/[.,]/g,''));
+      if(/[.,].*[.,]/.test(text)){const last=Math.max(text.lastIndexOf('.'),text.lastIndexOf(',')),whole=text.slice(0,last).replace(/[.,]/g,''),fraction=text.slice(last+1);return Number(`${whole}.${fraction}`);}
+      return Number(text.replace(',','.'));
+    }
+    function extractResolutionInfo(text,fileName){
+      const normalized=normalizedText(text),find=pattern=>text.match(pattern)?.[1]?.trim()||'',findNorm=pattern=>normalized.match(pattern)?.[1]?.trim()||'';
+      const weeksRaw=findNorm(/(?:CORRESPONDIENTES?\s+A\s+)([\d.,]+)\s+SEMANAS(?:\s+COLPENSIONES)?/i)||findNorm(/(?:TOTAL\s+DE\s+)?SEMANAS\s+(?:RECONOCIDAS|COTIZADAS|ACREDITADAS)\s*[:\-]?\s*([\d.,]+)/i);
+      const weeks=parseResolutionNumber(weeksRaw);
+      if(!normalized.includes('COLPENSIONES')||!/(RESOLUCION|RADICADO)/.test(normalized))throw new Error('El PDF seleccionado no parece ser una resolución de Colpensiones.');
+      const personMatch=text.match(/señor\(a\)\s+([^,\n]+),?\s+(?:ya\s+)?identificad[oa][^\n]{0,90}?(?:CC|C\.C\.|CÉDULA)\s*(?:No\.?\s*)?([\d.,]+)/i);
+      const personName=personMatch?.[1]?.trim()||'';
+      const personDocument=personMatch?.[2]?.replace(/[.,]/g,'')||'';
+      const radicado=find(/RADICADO\s*(?:N[OÚU]M?\.?\s*)?([\d][\d._\/-]*)/i);
+      const resolutionNumber=find(/RESOLUCI[ÓO]N\s+N[ÚU]MERO\s*([\d][\d._\/-]*)/i);
+      const resolutionDate=find(/(?:FECHA\s+DE\s+(?:LA\s+)?RESOLUCI[ÓO]N|RESOLUCI[ÓO]N\s+N[ÚU]MERO\s+[\d._\/-]+\s+(?:DEL|DE\s+FECHA))\s*[:\-]?\s*([\d]{1,2}\s+DE\s+[A-ZÁÉÍÓÚ]+\s+DE\s+[\d]{4}|[\d]{2}[\/-][\d]{2}[\/-][\d]{4})/i);
+      const benefit=find(/\((PENSI[ÓO]N\s+(?:DE\s+)?(?:VEJEZ|INVALIDEZ|SOBREVIVIENTES)[^)]*)\)/i)||find(/TR[ÁA]MITE\s+DE\s+PRESTACIONES\s+ECON[ÓO]MICAS[^\n]{0,120}/i);
+      const firstPayment=find(/(?:VALOR\s+MESADA\s+A|DISFRUTE(?:\s+DE\s+LA\s+PRESENTE\s+PENSI[ÓO]N)?\s+SER[ÁA]\s+A\s+PARTIR\s+DE)\s*(?:EL\s+)?([\d]{1,2}\s+DE\s+[A-ZÁÉÍÓÚ]+\s+DE\s+[\d]{4}|[\d]{2}[\/-][\d]{2}[\/-][\d]{4})/i);
+      const ibl=find(/\bIBL\s*:\s*\$?\s*([\d.,]+)/i);
+      const replacement=find(/PORCENTAJE\s+(?:DEL\s+)?IBL\s*[:\s]*([\d.,]+\s*%)/i)||find(/([\d]{1,3}[.,][\d]{1,2}\s*%)/i);
+      const monthly=find(/VALOR\s+MESADA\s+A[^=\n]{0,100}=\s*\$?\s*([\d.,]+)/i)||find(/VALOR\s+PENSI[ÓO]N\s+(?:MENSUAL|ACTUAL)\s*[:=]?\s*\$?\s*([\d.,]+)/i);
+      const iblMethod=text.match(/(?:la\s+liquidaci[óo]n\s+de\s+la\s+pensi[óo]n\s+se\s+realiz[óo]\s+tomando[^.]+|se\s+reconoce\s+con\s+la\s+liquidaci[óo]n\s+de[^.]+)/i)?.[0]?.trim()||'';
+      const applicable=find(/SON\s+DISPOSICIONES\s+APLICABLES\s*:\s*([^.]*)/i);
+      const norms=[...new Set((text.match(/(?:Ley\s+\d+(?:\s+de\s+\d{4})?|Decreto\s+\d+(?:\s+del?\s+\d{1,2}\s+de\s+\w+\s+de\s+\d{4})?|Acto\s+Legislativo\s+\d+\s+de\s+\d{4}|Sentencia\s+[A-Z0-9.\/-]+|SL\s*\d+\/\d{4})/gi)||[]).map(value=>value.trim())];
+      const retro={mesadas:find(/MESADAS\s+([\d.,]+)/i),descuentosSalud:find(/DESCUENTOS\s+EN\s+SALUD\s+([\d.,]+)/i),valorPagar:find(/VALOR\s+A\s+PAGAR\s+([\d.,]+)/i)};
+      const fields=[
+        ['Archivo de resolución',fileName||''],['Nombre de la persona',personName],['Documento de identidad',personDocument],['Número de resolución',resolutionNumber],['Radicado',radicado],['Fecha de resolución',resolutionDate],['Tipo de prestación',benefit],
+        ['Semanas reconocidas',weeks===null?'':weeks],['Fecha de primera mesada / disfrute',firstPayment],['IBL',ibl],['Tasa de reemplazo',replacement],['Valor de primera mesada',monthly],
+        ['Método o periodo del IBL',iblMethod],['Normas aplicables',norms.length?norms.join('; '):applicable],['Retroactivo - mesadas',retro.mesadas],['Retroactivo - descuentos de salud',retro.descuentosSalud],['Retroactivo - valor a pagar',retro.valorPagar]
+      ];
+      return {fileName:fileName||'',personName,personDocument,resolutionNumber,radicado,resolutionDate,benefit,weeks,firstPayment,ibl,replacement,monthly,iblMethod,applicable,norms,retro,fields};
+    }
+    async function readResolution(file){
+      if(!file||!(await isPdfFile(file)))throw new Error('El archivo seleccionado para resolución no parece ser un PDF válido.');
+      const pdfjs=await import(`${CDN}/pdf.min.mjs`);pdfjs.GlobalWorkerOptions.workerSrc=`${CDN}/pdf.worker.min.mjs`;
+      const loadingTask=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,verbosity:0});
+      loadingTask.onPassword=(updatePassword,reason)=>{const incorrect=reason===(pdfjs.PasswordResponses?.INCORRECT_PASSWORD??2);const password=window.prompt(incorrect?'La contraseña de la resolución no es correcta. Inténtalo de nuevo:':'La resolución está protegida. Escribe la contraseña para continuar:');if(password===null){loadingTask.destroy();return;}updatePassword(password);};
+      const pdf=await loadingTask.promise,pages=[];
+      for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),content=await page.getTextContent();pages.push(content.items.map(item=>item.str).join(' '));}
+      return extractResolutionInfo(pages.join('\n'),file.name);
+    }
+    function setResolutionStatus(message,kind=''){resolutionStatus.textContent=message;resolutionStatus.className=`upload-state ${kind}`;}
+    function updateExcelResolution(){
+      const finalFile=generatedFiles.find(file=>file.name==='1.txt');
+      if(!captureExcelBase||!weekControlState?.finalAudit||!finalFile)return;
+      captureExcelBase={...captureExcelBase,resolution:resolutionData};
+      window.SupensionExcelExport?.setCapture({...captureExcelBase,periodText:finalFile.text});
+    }
     function rowsByHistorySection(pages) {
       const out=[]; let section='';
       for(const page of pages) for(const row of [...page].sort((a,b)=>b.y-a.y)) {
@@ -628,8 +699,10 @@
       return header.includes('%PDF-');
     }
     async function extract(file) {
-      results.classList.remove('show'); weekControls.hidden=true; weekControls.replaceChildren(); generatedFiles=[];
+      const replacingHistory=Boolean(generatedFiles.length||captureExcelBase||weekControlState);
+      results.classList.remove('show'); weekControls.hidden=true; weekControls.replaceChildren();excelExportSection.hidden=true; generatedFiles=[];
       captureExcelBase=null;weekControlState=null;window.SupensionExcelExport?.clearCapture();
+      if(replacingHistory){resolutionData=null;resolutionInput.value='';setResolutionStatus('Puedes omitirla si no hay resolución.');}
       if(!file||!(await isPdfFile(file))) { setStatus('El archivo elegido no parece ser un PDF válido. El nombre puede ser cualquiera; se valida el contenido del archivo.','error'); return; }
       setStatus('Leyendo el PDF y preparando los cuatro archivos…');
       try {
@@ -729,38 +802,48 @@
       const combinedRows=allAudit.rows;
       const base=weekControlState?.controlAudit||{};
       const finalAudit={...base,privateCaptured:privateAudit.totalWeeks,publicGrossCaptured:publicEntries.reduce((sum,entry)=>sum+localeNumber(entry.row[3]),0),publicSimultaneousCaptured:publicAudit.simultaneousWeeks,publicCaptured:publicAudit.totalWeeks,combinedCaptured:allAudit.totalWeeks,crossSectionSimultaneousWeeks:Math.max(0,allAudit.simultaneousWeeks-privateAudit.simultaneousWeeks-publicAudit.simultaneousWeeks),publicSimultaneousPeriods:publicAudit.conflicts};
-      renderWeekControls(finalAudit);
+      const comparisonRows=renderWeekControls(finalAudit);
       const file={name:'1.txt',text:makeText(combinedRows.map(row=>row.join(' '))),rows:combinedRows.length,tableRows:combinedRows};
       generatedFiles=generatedFiles.filter(item=>item.name!=='1.txt');
-      generatedFiles.push(file); showFiles(generatedFiles);
+      generatedFiles.push(file); showFiles(generatedFiles);excelExportSection.hidden=false;
       if(captureExcelBase){
         const expectedCombined=finalAudit.expectedCombined,reportTotal=finalAudit.totalReportado;
         const controls={'1b + 2b neto frente a [10]':finalAudit.total10===null?'No identificado':(finalAudit.privateCaptured-finalAudit.total10).toFixed(2),'3b bruto frente a [21]':finalAudit.public21===null?'No identificado':(finalAudit.publicGrossCaptured-finalAudit.public21).toFixed(2),'Simultáneas internas de 3b frente a [25]':finalAudit.public25===null?'No identificado':(finalAudit.publicSimultaneousCaptured-finalAudit.public25).toFixed(2),'[21] − [25] frente al 3b neto':finalAudit.public21===null||finalAudit.public25===null?'No identificado':(finalAudit.publicCaptured-(finalAudit.public21-finalAudit.public25)).toFixed(2),'[10] + [21] − [25] frente a [26]':reportTotal===null||expectedCombined===null?'No identificado':(reportTotal-expectedCombined).toFixed(2),'1.txt final frente a [26]':reportTotal===null?'No identificado':(finalAudit.combinedCaptured-reportTotal).toFixed(2),'Simultáneas entre secciones descontadas en 1.txt':finalAudit.crossSectionSimultaneousWeeks.toFixed(2),'Semanas totales capturadas en 1.txt':finalAudit.combinedCaptured.toFixed(2)};
         const difference=weekControlState?.reportedNumber==null?'':Number((finalAudit.combinedCaptured-weekControlState.reportedNumber).toFixed(2));
-        captureExcelBase={...captureExcelBase,summary:{reportedWeeks:weekControlState?.reportedWeeks||'No identificado',capturedWeeks:finalAudit.combinedCaptured,difference,controls}};
+        captureExcelBase={...captureExcelBase,resolution:resolutionData,weekComparison:{headers:['Control','PDF / fórmula','Capturado','Diferencia'],rows:comparisonRows},summary:{reportedWeeks:weekControlState?.reportedWeeks||'No identificado',capturedWeeks:finalAudit.combinedCaptured,difference,controls}};
+        if(weekControlState)weekControlState.finalAudit=finalAudit;
         window.SupensionExcelExport?.setCapture({...captureExcelBase,periodText:file.text});
       }
       if(weekControlState)weekControlState.finalAudit=finalAudit;
-      setStatus(`Listo: generé el 1.txt definitivo con simultaneidades calculadas entre 1b, 2b y 3b. Se descontaron ${fixedWeeks(finalAudit.crossSectionSimultaneousWeeks)} semanas por cruces entre secciones. Usa «Ver» para revisar el consolidado y «Descargar» para elegir dónde guardarlo.`,'success');
-      openPreview(file);
+      setStatus(`El 1.txt definitivo está listo. Se descontaron ${fixedWeeks(finalAudit.crossSectionSimultaneousWeeks)} semanas por cruces entre secciones. Puedes descargar el Excel ahora; no necesitas descargar el TXT por separado. Si quieres revisar o guardar el TXT, usa «Ver» en su fila.`,'success');
     });
     document.querySelector('#newHistoryButton').addEventListener('click',()=>{
-      closePreview(); input.value=''; generatedFiles=[]; captureExcelBase=null;weekControlState=null;window.SupensionExcelExport?.clearCapture();filesBox.replaceChildren(); fileInfo.textContent=''; results.classList.remove('show'); weekControls.hidden=true;
+      closePreview(); input.value=''; resolutionInput.value='';resolutionData=null;setResolutionStatus('Puedes omitirla si no hay resolución.');generatedFiles=[]; captureExcelBase=null;weekControlState=null;excelExportSection.hidden=true;window.SupensionExcelExport?.clearCapture();filesBox.replaceChildren(); fileInfo.textContent=''; results.classList.remove('show'); weekControls.hidden=true;
       setStatus('Listo para cargar una nueva historia laboral.','success');
       window.scrollTo({top:0,behavior:'smooth'});
       if(window.parent!==window) window.parent.postMessage({type:'xtractor-hl-scroll-top'},'*');
     });
+    async function handleResolutionFile(file){
+      if(!file)return;
+      setResolutionStatus(`Leyendo ${file.name}…`);
+      try{
+        resolutionData=await readResolution(file);
+        setResolutionStatus(resolutionData.weeks===null?`${file.name} leído. No reconocí el total de semanas; revísalo en el Excel.`:`${file.name} leído · ${resolutionData.weeks.toLocaleString('es-CO')} semanas reconocidas.`,resolutionData.weeks===null?'error':'success');
+        updateExcelResolution();
+      }catch(error){resolutionData=null;setResolutionStatus(error.message||'No se pudo leer la resolución.','error');updateExcelResolution();}
+    }
     input.addEventListener('change',event=>{const file=event.target.files?.[0];input.value='';if(file)extract(file).catch(error=>setStatus(error.message||'No se pudo iniciar la lectura del PDF.','error'));});
+    resolutionInput.addEventListener('change',event=>{const file=event.target.files?.[0];resolutionInput.value='';handleResolutionFile(file);});
     document.querySelector('#closeTop').addEventListener('click',closePreview);
     document.querySelector('#closeBottom').addEventListener('click',closePreview);
     downloadOpen.addEventListener('click',()=>{if(activeFile)download(activeFile);});
     backdrop.addEventListener('click',event=>{if(event.target===backdrop)closePreview();});
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&backdrop.classList.contains('show'))closePreview();});
-    const drop=document.querySelector('.drop');
+    const drop=document.querySelector('#historyDrop'),resolutionDrop=document.querySelector('#resolutionDrop');
     const dragHasFiles=event=>Array.from(event.dataTransfer?.types||[]).includes('Files');
-    for(const name of ['dragenter','dragover']) window.addEventListener(name,event=>{if(!dragHasFiles(event))return;event.preventDefault();event.stopPropagation();drop.style.borderColor='var(--teal)';},true);
-    window.addEventListener('dragleave',event=>{if(dragHasFiles(event)){event.preventDefault();drop.style.borderColor='';}},true);
-    window.addEventListener('drop',event=>{if(!dragHasFiles(event))return;event.preventDefault();event.stopPropagation();drop.style.borderColor='';const file=event.dataTransfer.files?.[0];if(file)extract(file).catch(error=>setStatus(error.message||'No se pudo iniciar la lectura del PDF.','error'));},true);
+    for(const name of ['dragenter','dragover']) window.addEventListener(name,event=>{if(!dragHasFiles(event))return;const zone=event.target.closest?.('.drop');if(!zone)return;event.preventDefault();event.stopPropagation();zone.style.borderColor='var(--teal)';},true);
+    window.addEventListener('dragleave',event=>{if(!dragHasFiles(event))return;const zone=event.target.closest?.('.drop');if(zone)zone.style.borderColor='';},true);
+    window.addEventListener('drop',event=>{if(!dragHasFiles(event))return;const zone=event.target.closest?.('.drop');if(!zone)return;event.preventDefault();event.stopPropagation();zone.style.borderColor='';const file=event.dataTransfer.files?.[0];if(!file)return;if(zone===resolutionDrop)handleResolutionFile(file);else if(zone===drop)extract(file).catch(error=>setStatus(error.message||'No se pudo iniciar la lectura del PDF.','error'));},true);
   </script>
 </body>
 </html>
