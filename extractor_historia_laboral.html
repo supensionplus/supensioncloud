@@ -100,7 +100,7 @@
       <div class="modal-head"><h2 id="modalTitle">Vista del archivo</h2><button id="closeTop" class="close" type="button" aria-label="Cerrar">×</button></div>
       <div class="modal-content"><pre id="modalText"></pre></div>
       <p id="downloadStatus" class="download-status" role="status" aria-live="polite"></p>
-      <div class="modal-actions"><label class="filename-label" for="downloadFileName">Guardar como<input id="downloadFileName" type="text" autocomplete="off" spellcheck="false"></label><button id="downloadOpen" type="button">Descargar</button></div>
+      <div class="modal-actions"><label class="filename-label" for="downloadFileName">Guardar como<input id="downloadFileName" type="text" autocomplete="off" spellcheck="false"></label><button id="closeBottom" class="close" type="button" aria-label="Cerrar">×</button><button id="downloadOpen" type="button">Descargar</button></div>
     </section>
   </div>
 
@@ -506,12 +506,18 @@
         const rows2=oldRows.map(normalizeRow).map(stripCurrency);
         const rows3=publicRows.map(normalizeRow).map(row=>row.map((value,index)=>index===2?value.replace(/\$/g,'').replace(/,/g,'.'):value));
         const liquidationRows=prepareLiquidationRows(rows1,pre1995Data,publicData,post1995Data);
+        const capturePeriods=[...rows1,...rows2,...rows3].sort((a,b)=>{
+          const key=value=>{const date=parseDate(value);return date?date.getTime():Number.MAX_SAFE_INTEGER;};
+          return key(a[0])-key(b[0])||key(a[1])-key(b[1]);
+        });
         // Resumen para cotejo en Liquidaciones: el valor oficial se lee del
         // renglón TOTAL SEMANAS COTIZADAS y se compara con las semanas cargadas.
         // Se muestra como verificación, no como corrección automática del reporte.
-        const capturedWeeks=liquidationRows.reduce((sum,row)=>sum+(localeNumber(row.totalSemanas)||0),0);
+        const capturedWeeks=capturePeriods.reduce((sum,row)=>sum+(localeNumber(row[6])||0),0);
         const simultaneousMonths=[...new Set(post1995Data.filter(record=>record.simultaneousDaysColp>0||record.simultaneousDays138>0).map(record=>record.period))];
-        const historySummary={client:Object.fromEntries(client.map(([label,value])=>[label,value])),reportedWeeks,capturedWeeks:Number(capturedWeeks.toFixed(2)),fileName:file.name,reportDate:issued,liquidationSource:post1995Data.length?'Detalle de pagos posterior a 1995':'Resumen de empleadores (PDF sin detalle posterior a 1995)',post1995Records:post1995Data.length,simultaneousMonths};
+        const historySummary={client:Object.fromEntries(client.map(([label,value])=>[label,value])),reportedWeeks,capturedWeeks:Number(capturedWeeks.toFixed(2)),fileName:file.name,reportDate:issued,liquidationSource:post1995Data.length?'Detalle de pagos posterior a 1995':'Resumen de empleadores (PDF sin detalle posterior a 1995)',post1995Records:post1995Data.length,pre1995Records:rows2.length,publicRecords:rows3.length,records1Txt:capturePeriods.length,simultaneousMonths};
+        const reportedNumber=localeNumber(reportedWeeks);
+        const excelCapture={client:client.filter(([label])=>!/correo/i.test(label)),fileName:file.name,reportDate:issued,createdAt:new Date().toISOString(),reportedWeeks,capturedWeeks:Number(capturedWeeks.toFixed(2)),difference:reportedNumber===null?'':Number((reportedNumber-capturedWeeks).toFixed(2)),recordCounts:{'1b.txt':rows1.length,'2b.txt':rows2.length,'3b.txt':rows3.length,'1.txt':capturePeriods.length},periodRows:capturePeriods};
         const outputs=[
           {name:'0.txt',text:makeText(file0),rows:client.length},
           {name:'1b.txt',text:makeText([`RESUMEN DESDE 1995 · ${issued}`,'',...spaceTable(columns,rows1)]),rows:rows1.length,tableRows:rows1},
@@ -519,11 +525,9 @@
           {name:'3b.txt',text:makeText([`DETALLE DE TIEMPOS PÚBLICOS · ${issued}`,'',...spaceTable(columns,rows3)]),rows:rows3.length,tableRows:rows3}
         ];
         generatedFiles=outputs;
-        if(liquidationRows.length){
-          const liquidationPayload={id:`${Date.now()}-${Math.random().toString(36).slice(2,10)}`,source:'Colpensiones',fileName:file.name,createdAt:new Date().toISOString(),historySummary,records:liquidationRows};
-          try { localStorage.setItem('supension-cloud-colpensiones-liquidation-pending',JSON.stringify(liquidationPayload)); } catch {}
-          if(window.parent!==window) window.parent.postMessage({type:'xtractor-hl-liquidation-ready',payload:liquidationPayload},'*');
-        }
+        const liquidationPayload={id:`${Date.now()}-${Math.random().toString(36).slice(2,10)}`,source:'Colpensiones',fileName:file.name,createdAt:new Date().toISOString(),historySummary,excelCapture,records:liquidationRows};
+        try { localStorage.setItem('supension-cloud-colpensiones-liquidation-pending',JSON.stringify(liquidationPayload)); } catch {}
+        if(window.parent!==window) window.parent.postMessage({type:'xtractor-hl-liquidation-ready',payload:liquidationPayload},'*');
         fileInfo.textContent=`${file.name} · ${pdf.numPages} páginas`;
         showFiles(outputs); setStatus(liquidationRows.length?`Extracción terminada. Preparé ${liquidationRows.length} registros para Liquidación temporal${post1995Data.length?` usando el detalle mensual posterior a 1995 (${post1995Data.length} filas)`:' usando el resumen del reporte'}. Los TXT conservan su formato. Usa «Ver» para revisarlos y descargarlos.`:'Extracción terminada. No se encontraron periodos para preparar en Liquidación temporal. Los TXT conservan su formato.','success');
       } catch(error) {
@@ -554,6 +558,7 @@
     });
     input.addEventListener('change',event=>{const file=event.target.files?.[0];input.value='';if(file)extract(file);});
     document.querySelector('#closeTop').addEventListener('click',closePreview);
+    document.querySelector('#closeBottom').addEventListener('click',closePreview);
     downloadOpen.addEventListener('click',()=>{if(activeFile)download(activeFile);});
     backdrop.addEventListener('click',event=>{if(event.target===backdrop)closePreview();});
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&backdrop.classList.contains('show'))closePreview();});

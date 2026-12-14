@@ -80,6 +80,7 @@
         <input id="ipcFile" type="file" accept=".csv,text/csv" hidden>
         <button id="print" class="secondary" type="button">Imprimir</button>
         <button id="exportExcel" class="secondary" type="button">Exportar Excel (.xls)</button>
+        <button id="exportCaptureExcel" class="secondary" type="button" disabled>Excel de captura (0.txt + 1.txt)</button>
       </div>
       <div class="toolbar-group" aria-label="Archivo local"><strong>Guardar o recuperar en este PC</strong>
         <button id="saveJson" type="button">Guardar a JSON</button>
@@ -125,12 +126,14 @@
     const summaryKey='supension-cloud-colpensiones-history-summary';
     const resolutionKey='supension-cloud-colpensiones-resolution';
     const loadedPayloadKey='supension-cloud-colpensiones-liquidation-loaded-id';
+    const excelCaptureKey='supension-cloud-colpensiones-excel-capture';
     const ipcCacheKey='supension-cloud-ipc-monthly-cache';
     const ipcCsvUrl='https://docs.google.com/spreadsheets/d/e/2PACX-1vTdNthPefIWQeMwHGvb9u28aPwn6tCOgTXpirgCAZVDzm4_LK51uTNsA70BhZg37581zj9k2SaC-UKa/pub?gid=1527132678&single=true&output=csv';
     const importButton=document.querySelector('#importPrepared');
     const historyCheck=document.querySelector('#historyCheck'),resolutionSummary=document.querySelector('#resolutionSummary');
     let ipcByMonth={};
     let pendingPayload=null,lastPayloadId='';
+    let excelCapture=null;
     const fields=[
       ['empleador','text','Empleador'],['idAportante','text','ID aportante'],['fechaInicial','date','F. Inicial'],['fechaFinal','date','F. Final'],['salario','text','Salario'],
       ['semanas','text','Semanas iniciales'],['licencias','text','Licencias'],['simultaneas','text','Simultáneas'],['totalSemanas','text','Total semanas'],['diasIniciales','text','Días ini Colp'],
@@ -264,7 +267,14 @@
       if(window.parent!==window)window.parent.postMessage({type:'xtractor-hl-liquidation-consumed',id},'*');
     }
     function receivePreparedPayload(payload){
-      if(!payload||!Array.isArray(payload.records)||!payload.records.length||!payload.id||payload.id===lastPayloadId)return;
+      if(!payload||!payload.id)return;
+      if(payload.excelCapture&&Array.isArray(payload.excelCapture.periodRows)){
+        excelCapture=payload.excelCapture;
+        try{localStorage.setItem(excelCaptureKey,JSON.stringify(excelCapture));}catch{}
+        document.querySelector('#exportCaptureExcel').disabled=false;
+      }
+      if(!Array.isArray(payload.records)||!payload.records.length){acknowledgeImport(payload.id);return;}
+      if(payload.id===lastPayloadId)return;
       try{if(localStorage.getItem(loadedPayloadKey)===payload.id){acknowledgeImport(payload.id);return;}}catch{}
       lastPayloadId=payload.id;pendingPayload=payload;
       if(isEmptyTable()){
@@ -287,7 +297,7 @@
       }catch{return false;}
     }
     async function saveJson(){
-      const payload={format:'supension-cloud-liquidacion-temporal',version:2,createdAt:new Date().toISOString(),ipcRule:'IPC de diciembre del año inmediatamente anterior al periodo',historySummary:JSON.parse(localStorage.getItem(summaryKey)||'null'),resolution:JSON.parse(localStorage.getItem(resolutionKey)||'null'),registros:serialize()};
+      const payload={format:'supension-cloud-liquidacion-temporal',version:3,createdAt:new Date().toISOString(),ipcRule:'IPC de diciembre del año inmediatamente anterior al periodo',historySummary:JSON.parse(localStorage.getItem(summaryKey)||'null'),resolution:JSON.parse(localStorage.getItem(resolutionKey)||'null'),excelCapture:JSON.parse(localStorage.getItem(excelCaptureKey)||'null'),registros:serialize()};
       const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'});
       try{
         if(window.showSaveFilePicker){
@@ -311,12 +321,66 @@
       catch(error){if(error.name==='AbortError'){setStatus('Exportación cancelada.');return;}if(!['SecurityError','NotAllowedError'].includes(error.name)){setStatus(`No se pudo exportar a Excel: ${error.message}`,true);return;}}
       const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='historia_liquidacion.xls';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);setStatus('Se descargó el archivo compatible con Excel (.xls).');
     }
+    function xmlEscape(value){return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[char]));}
+    function excelColumn(index){let out='';for(index++;index;index=Math.floor((index-1)/26))out=String.fromCharCode(65+(index-1)%26)+out;return out;}
+    function parseCaptureNumber(value){
+      if(typeof value==='number')return Number.isFinite(value)?value:null;
+      const source=String(value??'').trim().replace(/\s/g,'');if(!source)return null;
+      const normalized=source.includes(',')?source.replace(/\./g,'').replace(',','.'):source.replace(/\.(?=\d{3}(?:\D|$))/g,'');
+      const number=Number(normalized);return Number.isFinite(number)?number:null;
+    }
+    function excelDateSerial(value){
+      const source=String(value??'').trim();let year,month,day;let match=source.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if(match){year=Number(match[1]);month=Number(match[2]);day=Number(match[3]);}
+      else if((match=source.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))){day=Number(match[1]);month=Number(match[2]);year=Number(match[3]);}
+      else return null;
+      const date=new Date(Date.UTC(year,month-1,day));if(date.getUTCFullYear()!==year||date.getUTCMonth()!==month-1||date.getUTCDate()!==day)return null;
+      return (date.getTime()-Date.UTC(1899,11,30))/86400000;
+    }
+    function worksheetXml(rows,kind){
+      const content=rows.map((row,rowIndex)=>`<row r="${rowIndex+1}">${row.map((raw,colIndex)=>{
+        const ref=`${excelColumn(colIndex)}${rowIndex+1}`;let value=raw,style=rowIndex===0?2:0;
+        if(rowIndex>0&&kind==='periods'&&colIndex<2){const serial=excelDateSerial(raw);if(serial!==null)return `<c r="${ref}" s="1"><v>${serial}</v></c>`;}
+        if(rowIndex>0&&kind==='periods'&&colIndex>=2){const number=parseCaptureNumber(raw);if(number!==null)return `<c r="${ref}"><v>${number}</v></c>`;}
+        return `<c r="${ref}" t="inlineStr" s="${style}"><is><t xml:space="preserve">${xmlEscape(value)}</t></is></c>`;
+      }).join('')}</row>`).join('');
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><sheetData>${content}</sheetData><autoFilter ref="A1:${excelColumn(Math.max(0,(rows[0]||[]).length-1))}${Math.max(1,rows.length)}"/></worksheet>`;
+    }
+    function zipStored(files){
+      const encoder=new TextEncoder(),localParts=[],centralParts=[];let localOffset=0;
+      const crc32=bytes=>{let crc=0xffffffff;for(const byte of bytes){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return (crc^0xffffffff)>>>0;};
+      const join=parts=>{const size=parts.reduce((sum,part)=>sum+part.length,0),out=new Uint8Array(size);let offset=0;for(const part of parts){out.set(part,offset);offset+=part.length;}return out;};
+      for(const [path,text] of files){const name=encoder.encode(path),data=encoder.encode(text),crc=crc32(data),local=new Uint8Array(30+name.length),lv=new DataView(local.buffer);
+        lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0,true);lv.setUint16(8,0,true);lv.setUint16(10,0,true);lv.setUint16(12,0,true);lv.setUint32(14,crc,true);lv.setUint32(18,data.length,true);lv.setUint32(22,data.length,true);lv.setUint16(26,name.length,true);lv.setUint16(28,0,true);local.set(name,30);localParts.push(local,data);
+        const central=new Uint8Array(46+name.length),cv=new DataView(central.buffer);cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0,true);cv.setUint16(10,0,true);cv.setUint16(12,0,true);cv.setUint16(14,0,true);cv.setUint32(16,crc,true);cv.setUint32(20,data.length,true);cv.setUint32(24,data.length,true);cv.setUint16(28,name.length,true);cv.setUint16(30,0,true);cv.setUint16(32,0,true);cv.setUint16(34,0,true);cv.setUint16(36,0,true);cv.setUint32(38,0,true);cv.setUint32(42,localOffset,true);central.set(name,46);centralParts.push(central);localOffset+=local.length+data.length;
+      }
+      const centralDirectory=join(centralParts),localData=join(localParts),end=new Uint8Array(22),ev=new DataView(end.buffer);ev.setUint32(0,0x06054b50,true);ev.setUint16(4,0,true);ev.setUint16(6,0,true);ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);ev.setUint32(12,centralDirectory.length,true);ev.setUint32(16,localData.length,true);ev.setUint16(20,0,true);return join([localData,centralDirectory,end]);
+    }
+    async function exportCaptureWorkbook(){
+      const capture=excelCapture||(()=>{try{return JSON.parse(localStorage.getItem(excelCaptureKey)||'null');}catch{return null;}})();
+      if(!capture||!Array.isArray(capture.periodRows)){setStatus('Primero carga una historia laboral de Colpensiones para preparar el Excel de captura.',true);return;}
+      const infoRows=[['Descripción','Valor'],...(capture.client||[]).filter(([label])=>!/correo/i.test(label)),['',''],['Resumen de la creación',''],['Archivo PDF',capture.fileName||''],['Fecha del reporte',capture.reportDate||''],['Fecha de creación',capture.createdAt||''],['Registros 1b.txt',capture.recordCounts?.['1b.txt']??0],['Registros 2b.txt',capture.recordCounts?.['2b.txt']??0],['Registros 3b.txt',capture.recordCounts?.['3b.txt']??0],['Registros combinados en 1.txt',capture.recordCounts?.['1.txt']??capture.periodRows.length],['Semanas reportadas en historia',capture.reportedWeeks||'No identificadas'],['Semanas sumadas de 1.txt',capture.capturedWeeks??''],['Diferencia (reportadas − capturadas)',capture.difference??'']];
+      const headers=['Fecha inicial','Fecha final','Salario','Semanas','Licencias','Simultáneas','Total semanas'];
+      const periods=[headers,...capture.periodRows.map(row=>headers.map((_,index)=>row[index]??''))];
+      const files=[
+        ['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+        ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+        ['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets><sheet name="Información 0.txt" sheetId="1" r:id="rId1"/><sheet name="Periodos 1.txt" sheetId="2" r:id="rId2"/></sheets></workbook>'],
+        ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+        ['xl/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF087F82"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
+        ['xl/worksheets/sheet1.xml',worksheetXml(infoRows,'info')],['xl/worksheets/sheet2.xml',worksheetXml(periods,'periods')]
+      ];
+      const blob=new Blob([zipStored(files)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      try{if(window.showSaveFilePicker){const handle=await window.showSaveFilePicker({suggestedName:'Historia_Colpensiones.xlsx',types:[{description:'Libro de Excel',accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}}]});const writable=await handle.createWritable();await writable.write(blob);await writable.close();setStatus('Se guardó el Excel de captura con dos hojas: Información 0.txt y Periodos 1.txt.');return;}}
+      catch(error){if(error.name==='AbortError'){setStatus('Exportación del Excel cancelada.');return;}if(!['SecurityError','NotAllowedError'].includes(error.name)){setStatus(`No se pudo exportar el Excel de captura: ${error.message}`,true);return;}}
+      const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='Historia_Colpensiones.xlsx';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2500);setStatus('Se descargó Historia_Colpensiones.xlsx con las hojas Información 0.txt y Periodos 1.txt.');
+    }
     async function loadJson(file){
       try{
         const data=JSON.parse(await file.text());
         if(data.format!=='supension-cloud-liquidacion-temporal'||!Array.isArray(data.registros))throw new Error('El archivo no tiene el formato de esta liquidación temporal.');
         if(!data.registros.every(row=>row&&typeof row==='object'&&!Array.isArray(row)))throw new Error('El JSON contiene registros con formato inválido.');
-        tbody.replaceChildren();data.registros.forEach(addRow);if(!data.registros.length)addRow();sortRowsChronologically();if(data.historySummary)localStorage.setItem(summaryKey,JSON.stringify(data.historySummary));if(data.resolution)localStorage.setItem(resolutionKey,JSON.stringify(data.resolution));persistDraft();renderHistorySummary(data.historySummary||JSON.parse(localStorage.getItem(summaryKey)||'null'));renderResolution();applyIpcToRows();
+        tbody.replaceChildren();data.registros.forEach(addRow);if(!data.registros.length)addRow();sortRowsChronologically();if(data.historySummary)localStorage.setItem(summaryKey,JSON.stringify(data.historySummary));if(data.resolution)localStorage.setItem(resolutionKey,JSON.stringify(data.resolution));if(data.excelCapture&&Array.isArray(data.excelCapture.periodRows)){excelCapture=data.excelCapture;localStorage.setItem(excelCaptureKey,JSON.stringify(excelCapture));document.querySelector('#exportCaptureExcel').disabled=false;}persistDraft();renderHistorySummary(data.historySummary||JSON.parse(localStorage.getItem(summaryKey)||'null'));renderResolution();applyIpcToRows();
         setStatus(`Se cargaron ${data.registros.length} registros desde ${file.name}.`);reportHeight();
       }catch(error){setStatus(`No se pudo cargar el JSON: ${error.message}`,true);}
     }
@@ -336,7 +400,8 @@
     document.querySelector('#newLiquidation').addEventListener('click',()=>{
       if(!window.confirm('¿Crear una liquidación nueva? Se vaciará la tabla actual y se borrarán el resumen y la resolución de este borrador. Guarda antes un JSON si quieres conservarlo.'))return;
       tbody.replaceChildren();addRow();pendingPayload=null;lastPayloadId='';importButton.hidden=true;
-      for(const key of [draftKey,summaryKey,resolutionKey,pendingKey,loadedPayloadKey])try{localStorage.removeItem(key);}catch{}
+      excelCapture=null;document.querySelector('#exportCaptureExcel').disabled=true;
+      for(const key of [draftKey,summaryKey,resolutionKey,pendingKey,loadedPayloadKey,excelCaptureKey])try{localStorage.removeItem(key);}catch{}
       renderHistorySummary(null);renderResolution();persistDraft();updateTotals();setStatus('Liquidación nueva en blanco. Carga ahora una nueva historia de Colpensiones; sus registros se cargarán en esta tabla.');
       if(window.parent!==window)window.parent.postMessage({type:'xtractor-hl-liquidation-reset'},'*');reportHeight();
     });
@@ -349,6 +414,7 @@
     document.querySelector('#saveJson').addEventListener('click',saveJson);
     document.querySelector('#print').addEventListener('click',()=>window.print());
     document.querySelector('#exportExcel').addEventListener('click',exportExcel);
+    document.querySelector('#exportCaptureExcel').addEventListener('click',exportCaptureWorkbook);
     document.querySelector('#loadJson').addEventListener('click',()=>document.querySelector('#jsonFile').click());
     document.querySelector('#jsonFile').addEventListener('change',event=>{const file=event.target.files?.[0];if(file)loadJson(file);event.target.value='';});
     document.querySelector('#refreshIpc').addEventListener('click',async()=>{setStatus('Consultando la hoja pública de IPC…');try{const response=await fetch(ipcCsvUrl,{cache:'no-store'});if(!response.ok)throw Error(`La hoja respondió ${response.status}.`);const count=ingestIpcCsv(await response.text());setStatus(`Hoja en línea: se agregaron/actualizaron ${count} meses; la base combinada tiene ${Object.keys(ipcByMonth).length}. Años visibles sin IPC de diciembre previo: ${missingIpcRows()}.`);}catch(error){setStatus(`No se pudo consultar la hoja IPC en línea: ${error.message}. Puedes cargar un CSV desde tu PC; se combinará con los datos ya guardados.`,true);}});
@@ -362,6 +428,7 @@
       if(event.data?.type==='xtractor-hl-theme')document.documentElement.dataset.theme=event.data.theme==='dark'?'dark':'light';
       if(event.data?.type==='xtractor-hl-liquidation-import')receivePreparedPayload(event.data.payload);
     });
+    try{excelCapture=JSON.parse(localStorage.getItem(excelCaptureKey)||'null');if(excelCapture&&Array.isArray(excelCapture.periodRows))document.querySelector('#exportCaptureExcel').disabled=false;}catch{}
     const restored=restoreDraft();
     try{const cache=JSON.parse(localStorage.getItem(ipcCacheKey)||'null');if(cache?.values)ipcByMonth=cache.values;}catch{}
     try{renderHistorySummary(JSON.parse(localStorage.getItem(summaryKey)||'null'));}catch{}
