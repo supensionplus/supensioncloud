@@ -114,7 +114,9 @@
     <p id="downloadStatus" class="download-status" role="status" aria-live="polite"></p>
     <div class="modal-actions"><label class="filename-label" for="downloadFileName">Guardar como<input id="downloadFileName" type="text" value="1.txt" autocomplete="off"></label><button id="downloadButton" type="button">Descargar</button></div>
   </section></div>
+  <script src="vendor/supension_excel_export.js"></script>
   <script type="module">
+    window.SupensionExcelExport.mount('#results .footer-actions');
     const embedded=new URLSearchParams(location.search).has('embed');
     if(embedded){
       document.documentElement.classList.add('embedded');
@@ -307,7 +309,7 @@
     }
     async function isPdf(file){if(file.type.toLowerCase().includes('pdf'))return true;return new TextDecoder().decode(await file.slice(0,1024).arrayBuffer()).includes('%PDF-');}
     async function extract(file){
-      results.classList.remove('show');outputs={client:null,periods:null};activeFile=null;overlapBox.classList.remove('show');
+      results.classList.remove('show');outputs={client:null,periods:null};activeFile=null;window.SupensionExcelExport.clearCapture();overlapBox.classList.remove('show');
       if(!file||!(await isPdf(file))){setStatus('El archivo seleccionado no parece ser un PDF válido.','error');return;}
       setStatus('Leyendo la historia laboral de Protección…');
       try{
@@ -332,6 +334,7 @@
         const difference=reported===null?null:Math.round((reported-captured)*100)/100;
         outputs.client={name:'0.txt',text:clientFileText(identity,headerWeeks,range),rows:8};
         outputs.periods={name:'1.txt',text,rows:validRecords.length};
+        window.SupensionExcelExport.setCapture({clientText:outputs.client.text,periodText:outputs.periods.text,fileName:file.name,suggestedName:'Historia_Proteccion.xlsx',summary:{reportedWeeks:reported,capturedWeeks:captured,difference,controls:{'Periodos exportados':validRecords.length}}});
         fileInfo.textContent=`${identity.name}${identity.identification?` · ${identity.identification}`:''}${identity.issued?` · Generada ${identity.issued}`:''} · ${pdf.numPages} páginas`;
         recordCount.textContent=`${validRecords.length} periodos mensuales`;
         reportedWeeksBox.textContent=reported===null?'No leído':fmtWeeks(reported);
@@ -348,7 +351,7 @@
     drop.addEventListener('drop',event=>{const file=event.dataTransfer.files?.[0];if(file)extract(file);});
     $('#viewClientFile').addEventListener('click',()=>openPreview(outputs.client));$('#viewPeriodFile').addEventListener('click',()=>openPreview(outputs.periods));$('#downloadButton').addEventListener('click',download);$('#closeTop').addEventListener('click',closePreview);
     backdrop.addEventListener('click',event=>{if(event.target===backdrop)closePreview();});
-    $('#newHistory').addEventListener('click',()=>{closePreview();input.value='';outputs={client:null,periods:null};activeFile=null;results.classList.remove('show');fileInfo.textContent='';recordCount.textContent='';reportedWeeksBox.textContent='—';capturedWeeksBox.textContent='—';weekDifferenceBox.textContent='—';overlapBox.replaceChildren();overlapBox.classList.remove('show');setStatus('Listo para cargar una nueva historia laboral.','success');window.scrollTo({top:0,behavior:'smooth'});if(window.parent!==window)window.parent.postMessage({type:'xtractor-hl-scroll-top'},'*');});
+    $('#newHistory').addEventListener('click',()=>{closePreview();input.value='';outputs={client:null,periods:null};activeFile=null;window.SupensionExcelExport.clearCapture();results.classList.remove('show');fileInfo.textContent='';recordCount.textContent='';reportedWeeksBox.textContent='—';capturedWeeksBox.textContent='—';weekDifferenceBox.textContent='—';overlapBox.replaceChildren();overlapBox.classList.remove('show');setStatus('Listo para cargar una nueva historia laboral.','success');window.scrollTo({top:0,behavior:'smooth'});if(window.parent!==window)window.parent.postMessage({type:'xtractor-hl-scroll-top'},'*');});
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&backdrop.classList.contains('show'))closePreview();});
     window.addEventListener('message',event=>{
       if(event.source===window.parent&&event.data?.type==='xtractor-hl-theme')document.documentElement.dataset.theme=event.data.theme==='dark'?'dark':'light';

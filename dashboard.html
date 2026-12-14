@@ -305,13 +305,13 @@
       moduleView.classList.toggle('show',currentModule!=='inicio');
       if(currentModule==='inicio')return;
       if(currentModule==='historias'&&currentSubmenu==='Skandia'){
-        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>Skandia</h1><p>Carga una Historia Laboral Consolidada de Skandia para extraer y revisar sus periodos cotizados.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_skandia.html?embed=1&amp;rev=05" title="Extractor de historia laboral de Skandia"></iframe>`;
+        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>Skandia</h1><p>Carga una Historia Laboral Consolidada de Skandia para extraer y revisar sus periodos cotizados.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_skandia.html?embed=1&amp;rev=06" title="Extractor de historia laboral de Skandia"></iframe>`;
         const frame=document.querySelector('#extractorFrame');
         frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:document.documentElement.dataset.theme||'light'},'*'));
         return;
       }
       if(currentModule==='historias'&&currentSubmenu==='Colpensiones'){
-        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>Colpensiones</h1><p>Selecciona una historia laboral unificada para generar y revisar los archivos de extracción.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_historia_laboral.html?embed=1&amp;rev=10" title="Extractor de historia laboral de Colpensiones"></iframe>`;
+        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>Colpensiones</h1><p>Selecciona una historia laboral unificada para generar y revisar los archivos de extracción.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_historia_laboral.html?embed=1&amp;rev=12" title="Extractor de historia laboral de Colpensiones"></iframe>`;
         const frame=document.querySelector('#extractorFrame');
         frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:document.documentElement.dataset.theme||'light'},'*'));
         return;
@@ -323,7 +323,7 @@
         return;
       }
       if(currentModule==='liquidaciones'&&currentSubmenu==='Pensión de vejez'){
-        moduleView.innerHTML=`<div class="module-eyebrow">Liquidaciones · Base de historia laboral</div><h1>Historia laboral para liquidación</h1><p>Revisa los periodos, las semanas reportadas, los datos opcionales de la resolución y los IPC. Guarda o carga el avance mediante archivos locales JSON.</p><iframe id="extractorFrame" class="extractor-frame" src="liquidacion_temporal.html?embed=1&amp;rev=08" title="Historia laboral para liquidación"></iframe>`;
+        moduleView.innerHTML=`<div class="module-eyebrow">Liquidaciones · Base de historia laboral</div><h1>Historia laboral para liquidación</h1><p>Revisa los periodos, las semanas reportadas, los datos opcionales de la resolución y los IPC. Guarda o carga el avance mediante archivos locales JSON.</p><iframe id="extractorFrame" class="extractor-frame" src="liquidacion_temporal.html?embed=1&amp;rev=10" title="Historia laboral para liquidación"></iframe>`;
         const frame=document.querySelector('#extractorFrame');
         frame.addEventListener('load',()=>{
           frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:document.documentElement.dataset.theme||'light'},'*');
@@ -332,10 +332,10 @@
         return;
       }
       const fundModules={
-        'Porvenir 01':{title:'Porvenir 01',file:'extractor_porvenir01.html',revision:'01',description:'Versión anterior del extractor de historias laborales de Porvenir.'},
-        'Porvenir 02':{title:'Porvenir 02',file:'extractor_porvenir02.html',revision:'07',description:'Extractor para el nuevo formato mensual de historias laborales de Porvenir.'},
-        Proteccion:{title:'Protección',file:'extractor_proteccion.html',revision:'08',description:'Carga una historia laboral de Protección con texto seleccionable para extraer y revisar sus periodos cotizados.'},
-        Colfondos:{title:'Colfondos',file:'extractor_colfondos.html',revision:'02',description:'Carga una historia laboral de Colfondos para extraer y revisar sus periodos cotizados.'}
+        'Porvenir 01':{title:'Porvenir 01',file:'extractor_porvenir01.html',revision:'02',description:'Versión anterior del extractor de historias laborales de Porvenir.'},
+        'Porvenir 02':{title:'Porvenir 02',file:'extractor_porvenir02.html',revision:'08',description:'Extractor para el nuevo formato mensual de historias laborales de Porvenir.'},
+        Proteccion:{title:'Protección',file:'extractor_proteccion.html',revision:'09',description:'Carga una historia laboral de Protección con texto seleccionable para extraer y revisar sus periodos cotizados.'},
+        Colfondos:{title:'Colfondos',file:'extractor_colfondos.html',revision:'03',description:'Carga una historia laboral de Colfondos para extraer y revisar sus periodos cotizados.'}
       };
       const fundModule=currentModule==='historias'?fundModules[currentSubmenu]:null;
       if(fundModule){
@@ -374,6 +374,21 @@
       }
       if(frame&&event.source===frame.contentWindow&&event.data?.type==='xtractor-hl-height'&&Number.isFinite(event.data.height)){
         frame.style.height=`${Math.max(620,Math.min(event.data.height,5000))}px`;
+      }
+      if(frame&&event.source===frame.contentWindow&&event.data?.type==='xtractor-hl-excel-download'&&event.data.blob instanceof Blob){
+        const name=String(event.data.name||'Historia_Laboral.xlsx').replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_').slice(0,180)||'Historia_Laboral.xlsx';
+        const reply=message=>frame.contentWindow.postMessage({type:'xtractor-hl-excel-download-result',...message},'*');
+        (async()=>{
+          try{
+            if(typeof window.showSaveFilePicker==='function'){
+              try{
+                const handle=await window.showSaveFilePicker({suggestedName:name,types:[{description:'Libro de Excel',accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}}]});
+                const writable=await handle.createWritable();await writable.write(event.data.blob);await writable.close();reply({ok:true,message:`${name} guardado en la ubicación seleccionada.`});return;
+              }catch(error){if(error.name==='AbortError'){reply({ok:false,message:'Guardado cancelado.'});return;}if(!['SecurityError','NotAllowedError'].includes(error.name))throw error;}
+            }
+            const url=URL.createObjectURL(event.data.blob),link=document.createElement('a');link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);reply({ok:true,message:`Se inició la descarga de ${name}. La ubicación depende de las descargas del navegador.`});
+          }catch(error){reply({ok:false,message:`No se pudo guardar ${name}: ${error.message||'error de escritura'}.`});}
+        })();
       }
       if(frame&&event.source===frame.contentWindow&&event.data?.type==='xtractor-hl-download'&&typeof event.data.name==='string'&&typeof event.data.text==='string'){
         const name=event.data.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_').slice(0,180)||'archivo.txt';
