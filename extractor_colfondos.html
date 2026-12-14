@@ -114,9 +114,9 @@
     <p id="downloadStatus" class="download-status" role="status" aria-live="polite"></p>
     <div class="modal-actions"><label class="filename-label" for="downloadFileName">Guardar como<input id="downloadFileName" type="text" value="1.txt" autocomplete="off"></label><button id="downloadButton" type="button">Descargar</button></div>
   </section></div>
-  <script src="vendor/supension_excel_export.js"></script>
-  <script type="module">
-    window.SupensionExcelExport.mount('#results .footer-actions');
+  <script src="vendor/supension_excel_export.js?v=20261214-2"></script>
+  <script>
+    window.SupensionExcelExport?.mount('#results .footer-actions');
     const embedded=new URLSearchParams(location.search).has('embed');
     if(embedded){
       document.documentElement.classList.add('embedded');
@@ -368,7 +368,7 @@
     }
     async function isPdf(file){if(file.type.toLowerCase().includes('pdf'))return true;return new TextDecoder().decode(await file.slice(0,1024).arrayBuffer()).includes('%PDF-');}
     async function extract(file){
-      results.classList.remove('show');outputs={client:null,periods:null};activeFile=null;window.SupensionExcelExport.clearCapture();overlapBox.classList.remove('show');
+      results.classList.remove('show');outputs={client:null,periods:null};activeFile=null;window.SupensionExcelExport?.clearCapture();overlapBox.classList.remove('show');
       if(!file||!(await isPdf(file))){setStatus('El archivo seleccionado no parece ser un PDF válido.','error');return;}
       setStatus('Revisando el extracto de Colfondos…');
       try{
@@ -390,7 +390,7 @@
         const difference=reported===null?null:Math.round((reported-captured)*100)/100;
         outputs.client={name:'0.txt',text:colfondosClientText(identity),rows:4};
         outputs.periods={name:'1.txt',text,rows:records.length};
-        window.SupensionExcelExport.setCapture({clientText:outputs.client.text,periodText:outputs.periods.text,fileName:file.name,suggestedName:'Historia_Colfondos.xlsx',summary:{reportedWeeks:reported,capturedWeeks:captured,difference,controls:{'Periodos exportados':records.length}}});
+        window.SupensionExcelExport?.setCapture({clientText:outputs.client.text,periodText:outputs.periods.text,fileName:file.name,suggestedName:'Historia_Colfondos.xlsx',summary:{reportedWeeks:reported,capturedWeeks:captured,difference,controls:{'Periodos exportados':records.length}}});
         fileInfo.textContent=`${identity.name}${identity.identification?` · ${identity.identification}`:''}${identity.issued?` · Generada ${identity.issued}`:''} · ${pdf.numPages} páginas`;
         recordCount.textContent=`${records.length} periodos con días cotizados`;
         reportedWeeksBox.textContent=reported===null?'No leído':fmtWeeks(reported);
@@ -401,13 +401,15 @@
         setStatus(`Extracción de Colfondos terminada. ${overlapMessage}`,'success');
       }catch(error){if(statusBox.textContent==='Lectura cancelada.')return;console.error(error);setStatus(error.message||'No se pudo leer el PDF.','error');}
     }
-    input.addEventListener('change',event=>{const file=event.target.files?.[0];input.value='';if(file)extract(file);});
-    const drop=$('.drop');for(const name of ['dragenter','dragover'])drop.addEventListener(name,event=>{event.preventDefault();drop.style.borderColor='var(--teal)';});
-    for(const name of ['dragleave','drop'])drop.addEventListener(name,event=>{event.preventDefault();drop.style.borderColor='';});
-    drop.addEventListener('drop',event=>{const file=event.dataTransfer.files?.[0];if(file)extract(file);});
+    input.addEventListener('change',event=>{const file=event.target.files?.[0];input.value='';if(file)extract(file).catch(error=>setStatus(error.message||'No se pudo iniciar la lectura del PDF.','error'));});
+    const drop=$('.drop');
+    const dragHasFiles=event=>Array.from(event.dataTransfer?.types||[]).includes('Files');
+    for(const name of ['dragenter','dragover'])window.addEventListener(name,event=>{if(!dragHasFiles(event))return;event.preventDefault();event.stopPropagation();drop.style.borderColor='var(--teal)';},true);
+    window.addEventListener('dragleave',event=>{if(dragHasFiles(event)){event.preventDefault();drop.style.borderColor='';}},true);
+    window.addEventListener('drop',event=>{if(!dragHasFiles(event))return;event.preventDefault();event.stopPropagation();drop.style.borderColor='';const file=event.dataTransfer.files?.[0];if(file)extract(file).catch(error=>setStatus(error.message||'No se pudo iniciar la lectura del PDF.','error'));},true);
     $('#viewClientFile').addEventListener('click',()=>openPreview(outputs.client));$('#viewPeriodFile').addEventListener('click',()=>openPreview(outputs.periods));$('#downloadButton').addEventListener('click',download);$('#closeTop').addEventListener('click',closePreview);
     backdrop.addEventListener('click',event=>{if(event.target===backdrop)closePreview();});
-    $('#newHistory').addEventListener('click',()=>{closePreview();input.value='';outputs={client:null,periods:null};activeFile=null;window.SupensionExcelExport.clearCapture();results.classList.remove('show');fileInfo.textContent='';recordCount.textContent='';reportedWeeksBox.textContent='—';capturedWeeksBox.textContent='—';weekDifferenceBox.textContent='—';overlapBox.replaceChildren();overlapBox.classList.remove('show');setStatus('Listo para cargar una nueva historia laboral.','success');window.scrollTo({top:0,behavior:'smooth'});if(window.parent!==window)window.parent.postMessage({type:'xtractor-hl-scroll-top'},'*');});
+    $('#newHistory').addEventListener('click',()=>{closePreview();input.value='';outputs={client:null,periods:null};activeFile=null;window.SupensionExcelExport?.clearCapture();results.classList.remove('show');fileInfo.textContent='';recordCount.textContent='';reportedWeeksBox.textContent='—';capturedWeeksBox.textContent='—';weekDifferenceBox.textContent='—';overlapBox.replaceChildren();overlapBox.classList.remove('show');setStatus('Listo para cargar una nueva historia laboral.','success');window.scrollTo({top:0,behavior:'smooth'});if(window.parent!==window)window.parent.postMessage({type:'xtractor-hl-scroll-top'},'*');});
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&backdrop.classList.contains('show'))closePreview();});
     window.addEventListener('message',event=>{
       if(event.source===window.parent&&event.data?.type==='xtractor-hl-theme')document.documentElement.dataset.theme=event.data.theme==='dark'?'dark':'light';

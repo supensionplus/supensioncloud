@@ -114,9 +114,9 @@
     </section>
   </div>
 
-  <script src="vendor/supension_excel_export.js"></script>
-  <script type="module">
-    window.SupensionExcelExport.mount('#excelExportActions');
+  <script src="vendor/supension_excel_export.js?v=20261214-2"></script>
+  <script>
+    window.SupensionExcelExport?.mount('#excelExportActions');
     const embedded=new URLSearchParams(location.search).has('embed');
     if(embedded){
       document.documentElement.classList.add('embedded');
@@ -553,7 +553,7 @@
     }
     async function extract(file) {
       results.classList.remove('show'); weekControls.hidden=true; weekControls.replaceChildren(); generatedFiles=[];
-      captureExcelBase=null;window.SupensionExcelExport.clearCapture();
+      captureExcelBase=null;window.SupensionExcelExport?.clearCapture();
       if(!file||!(await isPdfFile(file))) { setStatus('El archivo elegido no parece ser un PDF válido. El nombre puede ser cualquiera; se valida el contenido del archivo.','error'); return; }
       setStatus('Leyendo el PDF y preparando los cuatro archivos…');
       try {
@@ -648,26 +648,27 @@
       const file={name:'1.txt',text:makeText(combinedRows.map(row=>row.join(' '))),rows:combinedRows.length,tableRows:combinedRows};
       generatedFiles=generatedFiles.filter(item=>item.name!=='1.txt');
       generatedFiles.push(file); showFiles(generatedFiles);
-      if(captureExcelBase)window.SupensionExcelExport.setCapture({...captureExcelBase,periodText:file.text});
+      if(captureExcelBase)window.SupensionExcelExport?.setCapture({...captureExcelBase,periodText:file.text});
       setStatus('Listo: los archivos se combinaron en 1.txt. Usa «Ver» para revisarlo y «Descargar» para elegir dónde guardarlo.','success');
       openPreview(file);
     });
     document.querySelector('#newHistoryButton').addEventListener('click',()=>{
-      closePreview(); input.value=''; generatedFiles=[]; captureExcelBase=null;window.SupensionExcelExport.clearCapture();filesBox.replaceChildren(); fileInfo.textContent=''; results.classList.remove('show'); weekControls.hidden=true;
+      closePreview(); input.value=''; generatedFiles=[]; captureExcelBase=null;window.SupensionExcelExport?.clearCapture();filesBox.replaceChildren(); fileInfo.textContent=''; results.classList.remove('show'); weekControls.hidden=true;
       setStatus('Listo para cargar una nueva historia laboral.','success');
       window.scrollTo({top:0,behavior:'smooth'});
       if(window.parent!==window) window.parent.postMessage({type:'xtractor-hl-scroll-top'},'*');
     });
-    input.addEventListener('change',event=>{const file=event.target.files?.[0];input.value='';if(file)extract(file);});
+    input.addEventListener('change',event=>{const file=event.target.files?.[0];input.value='';if(file)extract(file).catch(error=>setStatus(error.message||'No se pudo iniciar la lectura del PDF.','error'));});
     document.querySelector('#closeTop').addEventListener('click',closePreview);
     document.querySelector('#closeBottom').addEventListener('click',closePreview);
     downloadOpen.addEventListener('click',()=>{if(activeFile)download(activeFile);});
     backdrop.addEventListener('click',event=>{if(event.target===backdrop)closePreview();});
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&backdrop.classList.contains('show'))closePreview();});
     const drop=document.querySelector('.drop');
-    for(const name of ['dragenter','dragover']) drop.addEventListener(name,event=>{event.preventDefault();drop.style.borderColor='var(--teal)';});
-    for(const name of ['dragleave','drop']) drop.addEventListener(name,event=>{event.preventDefault();drop.style.borderColor='';});
-    drop.addEventListener('drop',event=>{const file=event.dataTransfer.files?.[0];if(file)extract(file);});
+    const dragHasFiles=event=>Array.from(event.dataTransfer?.types||[]).includes('Files');
+    for(const name of ['dragenter','dragover']) window.addEventListener(name,event=>{if(!dragHasFiles(event))return;event.preventDefault();event.stopPropagation();drop.style.borderColor='var(--teal)';},true);
+    window.addEventListener('dragleave',event=>{if(dragHasFiles(event)){event.preventDefault();drop.style.borderColor='';}},true);
+    window.addEventListener('drop',event=>{if(!dragHasFiles(event))return;event.preventDefault();event.stopPropagation();drop.style.borderColor='';const file=event.dataTransfer.files?.[0];if(file)extract(file).catch(error=>setStatus(error.message||'No se pudo iniciar la lectura del PDF.','error'));},true);
   </script>
 </body>
 </html>
