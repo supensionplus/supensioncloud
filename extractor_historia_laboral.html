@@ -399,8 +399,10 @@
       for(const record of records){
         record.simultaneousDays=0;
         record.eligibleDays=Math.min(Math.max(0,record.days||0),record.monthDays||0);
-        record.txt[3]=weeks(record.days);
-        record.txt[5]='0,00';record.txt[7]=record.txt[3];
+        // txt incluye el empleador en la posición 0; por eso semanas está en
+        // 4, licencias en 5, simultáneas en 6 y total en 7. No sobrescribir salario (3).
+        record.txt[4]=weeks(record.days);
+        record.txt[5]='0,00';record.txt[6]='0,00';record.txt[7]=record.txt[4];
         const list=periods.get(record.period)||[];list.push(record);periods.set(record.period,list);
       }
       for(const list of periods.values()){
@@ -412,8 +414,8 @@
           const deduction=Math.min(record.eligibleDays,excess);
           record.simultaneousDays=deduction;excess-=deduction;
           const weeksInitial=record.days/7,weeksSimultaneous=deduction/7;
-          record.txt[3]=weeksInitial.toFixed(2).replace('.',',');
-          record.txt[5]=weeksSimultaneous.toFixed(2).replace('.',',');
+          record.txt[4]=weeksInitial.toFixed(2).replace('.',',');
+          record.txt[6]=weeksSimultaneous.toFixed(2).replace('.',',');
           record.txt[7]=Math.max(0,weeksInitial-weeksSimultaneous).toFixed(2).replace('.',',');
         }
       }
