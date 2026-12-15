@@ -465,7 +465,7 @@
       const monthly=find(/VALOR\s+MESADA\s+A[^=\n]{0,100}=\s*\$?\s*([\d.,]+)/i)||find(/VALOR\s+PENSI[ÓO]N\s+(?:MENSUAL|ACTUAL)\s*[:=]?\s*\$?\s*([\d.,]+)/i);
       const iblMethod=text.match(/(?:la\s+liquidaci[óo]n\s+de\s+la\s+pensi[óo]n\s+se\s+realiz[óo]\s+tomando[^.]+|se\s+reconoce\s+con\s+la\s+liquidaci[óo]n\s+de[^.]+)/i)?.[0]?.trim()||'';
       const applicable=find(/SON\s+DISPOSICIONES\s+APLICABLES\s*:\s*([^.]*)/i);
-      const norms=[...new Set((text.match(/(?:Ley\s+\d+(?:\s+de\s+\d{4})?|Decreto\s+\d+(?:\s+del?\s+\d{1,2}\s+de\s+\w+\s+de\s+\d{4})?|Acto\s+Legislativo\s+\d+\s+de\s+\d{4}|Sentencia\s+[A-Z0-9.\/-]+|SL\s*\d+\/\d{4})/gi)||[]).map(value=>value.trim())];
+      const norms=[...new Set((text.match(/(?:Ley\s+\d+(?:\s+de\s+\d{4})?|Decreto\s+\d+(?:\s+del?\s+\d{1,2}\s+de\s+\w+\s+de\s+\d{4})?|Acto\s+Legislativo\s+\d+\s+de\s+\d{4}|Sentencia\s+[A-Z0-9.\/-]+|SL\s*\d+\/\d{4})/gi)||[]).map(value=>value.trim()))];
       const retro={mesadas:find(/MESADAS\s+([\d.,]+)/i),descuentosSalud:find(/DESCUENTOS\s+EN\s+SALUD\s+([\d.,]+)/i),valorPagar:find(/VALOR\s+A\s+PAGAR\s+([\d.,]+)/i)};
       const fields=[
         ['Archivo de resolución',fileName||''],['Nombre de la persona',personName],['Documento de identidad',personDocument],['Número de resolución',resolutionNumber],['Radicado',radicado],['Fecha de resolución',resolutionDate],['Tipo de prestación',benefit],
