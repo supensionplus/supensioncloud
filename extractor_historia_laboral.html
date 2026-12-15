@@ -129,7 +129,7 @@
         <section id="weekControls" class="week-controls" aria-live="polite" hidden></section>
         <div id="files" class="files"></div>
         <div class="combine-row"><button id="combineButton" class="combine-button" type="button">Combinar</button></div>
-        <p class="small">Las semanas de 2b.txt y 3b.txt se calculan desde los días ÷ 7. Los archivos 1b, 2b y 3b conservan sus semanas brutas; el consolidado suma los días por mes y solo refleja como simultáneas el excedente sobre los días reales del mes. Puedes cambiar el nombre sugerido al guardar.</p>
+        <p class="small">1b.txt conserva exactamente las semanas y simultáneas reportadas. 2b.txt y 3b.txt calculan semanas desde los días ÷ 7. Al combinar, solo se recalculan simultaneidades en 2b y 3b; los registros de 1b permanecen intactos.</p>
         <div id="excelExportSection" class="excel-export-section" hidden><div class="excel-export-copy"><strong>Descargar historia laboral en Excel</strong><span>El 1.txt ya está preparado. No necesitas descargarlo por separado para generar el Excel.</span></div><div id="excelExportActions"></div></div>
         <div class="new-history-row"><button id="newHistoryButton" class="new-history-button" type="button">Nueva historia laboral</button></div>
       </section>
@@ -255,11 +255,14 @@
           const priority={ '1b':0,'2b':1,'3b':2 };
           return key(a.row[0])-key(b.row[0])||(priority[a.source]??9)-(priority[b.source]??9)||key(a.row[1])-key(b.row[1])||a.index-b.index;
         });
-      const monthGroups=new Map(),conflicts=[];let simultaneousDays=0;
+      const monthGroups=new Map(),conflicts=[];
       for(const entry of ordered){
-        const row=entry.row,start=parseDate(row[0]),end=parseDate(row[1]);
+        const row=entry.row,start=parseDate(row[0]),end=parseDate(row[1]),preserveOneB=entry.source==='1b';
         const grossWeeks=localeNumber(row[3]),licenseWeeks=localeNumber(row[4]);
-        const availableDays=Math.max(0,Math.round((grossWeeks-licenseWeeks)*7));
+        // 1b ya trae las simultáneas y el total neto de Colpensiones: usar ese total
+        // para medir días ocupados, sin recalcular ni reemplazar sus columnas.
+        const availableWeeks=preserveOneB?localeNumber(row[6]):Math.max(0,grossWeeks-licenseWeeks-localeNumber(row[5]));
+        const availableDays=Math.max(0,Math.round(availableWeeks*7));
         const segments=[];
         if(start&&end&&end>=start){
           for(let monthStart=new Date(start.getFullYear(),start.getMonth(),1);monthStart<=end;monthStart.setMonth(monthStart.getMonth()+1)){
@@ -293,20 +296,21 @@
         let excess=Math.max(0,list.reduce((sum,item)=>sum+item.days,0)-monthDays);
         for(const item of [...list].reverse()){
           if(excess<=0)break;
+          if(item.entry.source==='1b')continue;
           const deduction=Math.min(item.days,excess);
           item.entry.simultaneousDays+=deduction;excess-=deduction;
         }
       }
       for(const entry of ordered){
+        if(entry.source==='1b')continue;
         const row=entry.row,grossWeeks=localeNumber(row[3]),licenseWeeks=localeNumber(row[4]);
         const simultaneousWeeks=entry.simultaneousDays/7;
         row[5]=fixedWeeks(simultaneousWeeks);
         row[6]=fixedWeeks(Math.max(0,grossWeeks-licenseWeeks-simultaneousWeeks));
-        simultaneousDays+=entry.simultaneousDays;
         if(entry.simultaneousDays)conflicts.push({desde:row[0],hasta:row[1],weeks:simultaneousWeeks,source:entry.source});
         entry.row=row;
       }
-      return {rows:ordered.map(entry=>entry.row),conflicts,simultaneousWeeks:simultaneousDays/7,totalWeeks:ordered.reduce((sum,entry)=>sum+localeNumber(entry.row[6]),0)};
+      return {rows:ordered.map(entry=>entry.row),conflicts,simultaneousWeeks:ordered.reduce((sum,entry)=>sum+localeNumber(entry.row[5]),0),totalWeeks:ordered.reduce((sum,entry)=>sum+localeNumber(entry.row[6]),0)};
     }
     function renderWeekControls(audit){
       const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -323,7 +327,7 @@
         ['[26] frente al 1.txt final',fmt(audit.totalReportado),fmt(audit.combinedCaptured),difference(audit.combinedCaptured,audit.totalReportado)]
       ];
       const periods=(audit.publicSimultaneousPeriods||[]).map(item=>`${item.desde}${item.hasta&&item.hasta!==item.desde?`–${item.hasta}`:''}: ${Number(item.weeks).toFixed(2).replace('.',',')} semanas`).join(' | ');
-      weekControls.innerHTML=`<h3>Conciliación de semanas del PDF</h3><p>Los archivos 1b, 2b y 3b mantienen las semanas sin descuentos. En el consolidado se suman los días acreditados por cada mes y solo se descuentan los que superen los días reales de ese mes. La diferencia es «capturado menos PDF».</p><div class="week-audit-wrap"><table class="week-audit-table"><thead><tr><th>Control</th><th>PDF / fórmula</th><th>Capturado</th><th>Diferencia</th></tr></thead><tbody>${rows.map(([label,expected,actual,diff])=>`<tr><th>${esc(label)}</th><td>${esc(expected)}</td><td>${esc(actual)}</td><td>${esc(diff)}</td></tr>`).join('')}</tbody></table></div><div class="week-control-result">[10] compara el resumen privado con 1b + 2b después de resolver simultaneidades entre esos periodos.</div><div class="week-control-result">[25] compara las simultáneas del resumen con las detectadas dentro de 3b. El 1.txt además revisa el total mensual combinado de 1b, 2b y 3b.</div><div class="week-control-result">Semanas simultáneas entre secciones descontadas en 1.txt: ${esc(fmt(audit.crossSectionSimultaneousWeeks))}.</div><div class="week-control-result">Excesos públicos detectados: ${esc(periods||'Ninguno')}.</div><div class="week-control-result">Si los días sumados en un mes no superan su duración real, no se descuenta simultaneidad. El total final es la suma de Total semanas del 1.txt; compáralo con [26] y revisa la diferencia indicada.</div>`;
+      weekControls.innerHTML=`<h3>Conciliación de semanas del PDF</h3><p>1b conserva las semanas y simultáneas reportadas. Para controlar el máximo de días por mes, el consolidado usa el total neto de 1b como base y descuenta cualquier excedente únicamente de 2b o 3b. La diferencia es «capturado menos PDF».</p><div class="week-audit-wrap"><table class="week-audit-table"><thead><tr><th>Control</th><th>PDF / fórmula</th><th>Capturado</th><th>Diferencia</th></tr></thead><tbody>${rows.map(([label,expected,actual,diff])=>`<tr><th>${esc(label)}</th><td>${esc(expected)}</td><td>${esc(actual)}</td><td>${esc(diff)}</td></tr>`).join('')}</tbody></table></div><div class="week-control-result">[10] compara el resumen privado con 1b + 2b después de resolver simultaneidades entre esos periodos.</div><div class="week-control-result">[25] compara las simultáneas del resumen con las detectadas dentro de 3b. El 1.txt además revisa el total mensual combinado de 1b, 2b y 3b.</div><div class="week-control-result">Semanas simultáneas entre secciones descontadas en 1.txt: ${esc(fmt(audit.crossSectionSimultaneousWeeks))}.</div><div class="week-control-result">Excesos públicos detectados: ${esc(periods||'Ninguno')}.</div><div class="week-control-result">Si los días sumados en un mes no superan su duración real, no se descuenta simultaneidad. El total final es la suma de Total semanas del 1.txt; compáralo con [26] y revisa la diferencia indicada.</div>`;
       weekControls.hidden=false;
       return rows;
     }
@@ -764,7 +768,7 @@
           return clean;
         };
         const rows1Raw=summaryFrom1995.map(normalizeRow).map(stripCurrency);
-        const rows1=rows1Raw.map(withoutSimultaneous);
+        const rows1=rows1Raw;
         const rows2=oldRows.map(normalizeRow).map(stripCurrency).map(withoutSimultaneous);
         const rows3=publicRows.map(normalizeRow).map(row=>row.map((value,index)=>index===2?value.replace(/\$/g,'').replace(/,/g,'.'):value));
         const liquidationRows=prepareLiquidationRows(rows1Raw,pre1995Data,publicLiquidationData,post1995Data);
@@ -777,7 +781,7 @@
         const historySummary={client:Object.fromEntries(client.map(([label,value])=>[label,value])),reportedWeeks,capturedWeeks:Number(liquidationCapturedWeeks.toFixed(2)),fileName:file.name,reportDate:issued,liquidationSource:post1995Data.length?'Detalle de pagos posterior a 1995':'Resumen de empleadores (PDF sin detalle posterior a 1995)',post1995Records:post1995Data.length,pre1995Records:rows2.length,publicRecords:rows3.length,records1Txt:capturePeriods.length,simultaneousMonths:[],controlAudit};
         weekControlState={controlAudit,reportedNumber,reportedWeeks,fileName:file.name};
         weekControls.hidden=false;
-        weekControls.innerHTML='<h3>Conciliación de semanas</h3><p>1b.txt, 2b.txt y 3b.txt se generan sin descuentos por simultaneidad. Pulsa «Combinar» para revisar los cruces entre las tres secciones, generar el 1.txt definitivo y mostrar aquí las diferencias frente a los numerales [10], [21], [25] y [26].</p>';
+        weekControls.innerHTML='<h3>Conciliación de semanas</h3><p>1b.txt conserva los valores del resumen. 2b.txt y 3b.txt recalculan semanas desde los días. Pulsa «Combinar» para descontar simultaneidades solo en 2b y 3b, sin alterar 1b, y generar el 1.txt definitivo.</p>';
         captureExcelBase={clientText:makeText(file0),fileName:file.name,suggestedName:'Historia_Colpensiones.xlsx',summary:{reportedWeeks,capturedWeeks:'Pendiente de combinar',difference:'',controls:{'Control final':'Se calculará al consolidar 1b + 2b + 3b en 1.txt'}}};
         const outputs=[
           {name:'0.txt',text:makeText(file0),rows:client.length},
