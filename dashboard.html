@@ -311,7 +311,7 @@
         return;
       }
       if(currentModule==='historias'&&currentSubmenu==='Colpensiones'){
-        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>Colpensiones</h1><p>Selecciona una historia laboral unificada para generar y revisar los archivos de extracción.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_historia_laboral.html?embed=1&amp;rev=24" title="Extractor de historia laboral de Colpensiones"></iframe>`;
+        moduleView.innerHTML=`<div class="module-eyebrow">Xtractor HL</div><h1>Colpensiones</h1><p>Selecciona una historia laboral unificada para generar y revisar los archivos de extracción.</p><iframe id="extractorFrame" class="extractor-frame" src="extractor_historia_laboral.html?embed=1&amp;rev=25" title="Extractor de historia laboral de Colpensiones"></iframe>`;
         const frame=document.querySelector('#extractorFrame');
         frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'xtractor-hl-theme',theme:document.documentElement.dataset.theme||'light'},'*'));
         return;

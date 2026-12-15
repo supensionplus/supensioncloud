@@ -36,18 +36,26 @@
     }
     return rows.sort((a,b)=>dateSerial(a[0])-dateSerial(b[0])||dateSerial(a[1])-dateSerial(b[1]));
   }
+  function formulaCell(formula,cached=0,style=3){return {$formula:formula,$cached:Number.isFinite(cached)?cached:0,$style:style};}
   function cellXml(value,ref,style,kind){
+    if(value&&typeof value==='object'&&typeof value.$formula==='string')return `<c r="${ref}" s="${value.$style||style||3}"><f>${escXml(value.$formula)}</f><v>${value.$cached??0}</v></c>`;
     if(kind==='date') {const date=dateSerial(value);if(date!==null)return `<c r="${ref}" s="1"><v>${date}</v></c>`;}
-    if(kind==='number') {const number=localeNumber(value);if(number!==null)return `<c r="${ref}"><v>${number}</v></c>`;}
+    if(kind==='number') {const number=localeNumber(value);if(number!==null)return `<c r="${ref}"${style?` s="${style}"`:''}><v>${number}</v></c>`;}
     return `<c r="${ref}" t="inlineStr"${style?` s="${style}"`:''}><is><t xml:space="preserve">${escXml(value)}</t></is></c>`;
   }
-  function worksheet(rows,periods){
+  function worksheet(rows,options={}){
     const body=rows.map((row,r)=>`<row r="${r+1}">${row.map((value,c)=>{
-      const ref=`${columnName(c)}${r+1}`,header=r===0||['Control','Conciliación de semanas del PDF','Datos informativos de la resolución'].includes(String(row[0]??''));
-      return cellXml(value,ref,header?2:0,periods&&r>0?(c<2?'date':c>1?'number':'text'):'text');
+      const ref=`${columnName(c)}${r+1}`,first=String(row[0]??''),header=r===0||['Control','Conciliación de semanas del PDF','Datos informativos de la resolución','Datos del afiliado','Datos de la resolución','Resumen de la creación','Resumen del 1.txt','Resumen de periodos 1.txt','Comparación de semanas'].includes(first);
+      let kind='text',style=header?2:0;
+      if(options.periods&&r>0){kind=c<2?'date':c===2?'number':c>2?'number':'text';if(c===2)style=4;else if(c>=3)style=3;}
+      else if(options.numericColumns?.includes(c)&&r>0){kind='number';style=options.numericStyles?.[c]||3;}
+      return cellXml(value,ref,style,kind);
     }).join('')}</row>`).join('');
     const lastCol=columnName(Math.max(0,...rows.map(row=>row.length-1)));
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><sheetData>${body}</sheetData><autoFilter ref="A1:${lastCol}${Math.max(1,rows.length)}"/></worksheet>`;
+    const cols=options.widths?.length?`<cols>${options.widths.map((width,index)=>`<col min="${index+1}" max="${index+1}" width="${width}" customWidth="1"/>`).join('')}</cols>`:'';
+    const pane=options.freezeHeader===false?'':`<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>`;
+    const filter=options.autoFilter?`<autoFilter ref="A1:${lastCol}${Math.max(1,rows.length)}"/>`:'';
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/>${cols}<sheetData>${body}</sheetData>${filter}</worksheet>`;
   }
   function join(parts){const length=parts.reduce((sum,part)=>sum+part.length,0),output=new Uint8Array(length);let offset=0;for(const part of parts){output.set(part,offset);offset+=part.length;}return output;}
   function zip(files){
@@ -63,31 +71,74 @@
     return join([local,central,end]);
   }
   function workbookBlob(data){
-    const client=parseClient(data.clientText),periods=parsePeriods(data.periodText),summary=data.summary||{};
-    const info=[['Descripción','Valor'],...client,['',''],['Resumen de la creación',''],['Archivo PDF',data.fileName||''],['Fecha de creación',new Date().toLocaleString('es-CO')],['Registros en 1.txt',periods.length],['Semanas reportadas en historia',summary.reportedWeeks??'No identificadas'],['Semanas capturadas en 1.txt',summary.capturedWeeks??''],['Diferencia (reportadas − capturadas)',summary.difference??'']];
-    if(data.weekComparison?.rows){
-      info.push(['',''],['Conciliación de semanas del PDF','','','',''],[...data.weekComparison.headers,'Resolución Colpensiones (semanas)']);
-      const resolution=data.resolution||null;
-      for(const row of data.weekComparison.rows){
-        const isTotal=/\[26\]|total/i.test(String(row[0]||''));
-        info.push([...row,resolution?(isTotal?(resolution.weeks??''):0):'']);
-      }
-      const resolutionFields=data.resolution?.fields||[
-        ['Archivo de resolución',''],['Nombre de la persona',''],['Documento de identidad',''],['Número de resolución',''],['Radicado',''],['Fecha de resolución',''],['Tipo de prestación',''],['Semanas reconocidas',''],['Fecha de primera mesada / disfrute',''],['IBL',''],['Tasa de reemplazo',''],['Valor de primera mesada',''],['Método o periodo del IBL',''],['Normas aplicables',''],['Retroactivo - mesadas',''],['Retroactivo - descuentos de salud',''],['Retroactivo - valor a pagar','']
-      ];
+    const client=parseClient(data.clientText),periods=parsePeriods(data.periodText),summary=data.summary||{},isColpensiones=Array.isArray(data.weekComparison?.rows);
+    const defaultResolutionFields=[['Archivo de resolución',''],['Nombre de la persona',''],['Documento de identidad',''],['Número de resolución',''],['Radicado',''],['Fecha de resolución',''],['Tipo de prestación',''],['Semanas reconocidas',''],['Fecha de primera mesada / disfrute',''],['IBL',''],['Tasa de reemplazo',''],['Valor de primera mesada',''],['Método o periodo del IBL',''],['Normas aplicables',''],['Retroactivo - mesadas',''],['Retroactivo - descuentos de salud',''],['Retroactivo - valor a pagar','']];
+    const resolutionFields=data.resolution?.fields||defaultResolutionFields;
+    const info=[['Descripción','Valor'],...client];
+    if(isColpensiones){
       info.push(['',''],['Datos informativos de la resolución','']);
       for(const [label,value] of resolutionFields)info.push([label,value??'']);
+    }else{
+      info.push(['',''],['Resumen de la creación',''],['Archivo PDF',data.fileName||''],['Fecha de creación',new Date().toLocaleString('es-CO')],['Registros en 1.txt',periods.length],['Semanas reportadas en historia',summary.reportedWeeks??'No identificadas'],['Semanas capturadas en 1.txt',summary.capturedWeeks??''],['Diferencia (reportadas − capturadas)',summary.difference??'']);
+      if(data.weekComparison?.rows){
+        info.push(['',''],['Conciliación de semanas del PDF','','','',''],[...data.weekComparison.headers,'Resolución Colpensiones (semanas)']);
+        for(const row of data.weekComparison.rows){const isTotal=/\[26\]|total/i.test(String(row[0]||''));info.push([...row,data.resolution?(isTotal?(data.resolution.weeks??''):0):'']);}
+        info.push(['',''],['Datos informativos de la resolución','']);
+        for(const [label,value] of resolutionFields)info.push([label,value??'']);
+      }
+      for(const [label,value] of Object.entries(summary.controls||{}))info.push([label,value??'No identificado']);
     }
-    for(const [label,value] of Object.entries(summary.controls||{}))info.push([label,value??'No identificado']);
     const headings=['Fecha inicial','Fecha final','Salario','Semanas','Licencias','Simultáneas','Total semanas'];
-    const detail=[headings,...periods];
+    const formulaEndRow=5000;
+    const periodSums=[3,4,5,6].map(index=>periods.reduce((total,row)=>total+(localeNumber(row[index])||0),0));
+    const detail=[headings,...periods.map((row,index)=>{
+      const rowNumber=index+2,weeks=localeNumber(row[3])||0,licences=localeNumber(row[4])||0,simultaneous=localeNumber(row[5])||0;
+      const total=isColpensiones?formulaCell(`D${rowNumber}-E${rowNumber}-F${rowNumber}`,weeks-licences-simultaneous):(localeNumber(row[6])??row[6]);
+      return [row[0],row[1],localeNumber(row[2])??row[2],weeks,licences,simultaneous,total];
+    })];
+    let summarySheet=null;
+    if(isColpensiones){
+      summarySheet=[['Resumen de historia laboral',''],['Datos del afiliado',''],...client,['',''],['Datos de la resolución',''],...resolutionFields.map(([label,value])=>[label,value??'']),['',''],['Resumen de periodos 1.txt','']];
+      const addFormula=(label,formula,cached,style=3)=>{summarySheet.push([label,formulaCell(formula,cached,style)]);return summarySheet.length;};
+      addFormula('Periodos capturados',`COUNTA('1.txt'!A2:A${formulaEndRow})`,periods.length,4);
+      const firstDate=periods.length?Math.min(...periods.map(row=>dateSerial(row[0]))):0,lastDate=periods.length?Math.max(...periods.map(row=>dateSerial(row[1]))):0;
+      addFormula('Fecha inicial',`IF(COUNT('1.txt'!A2:A${formulaEndRow})=0,"",MIN('1.txt'!A2:A${formulaEndRow}))`,firstDate,1);
+      addFormula('Fecha final',`IF(COUNT('1.txt'!B2:B${formulaEndRow})=0,"",MAX('1.txt'!B2:B${formulaEndRow}))`,lastDate,1);
+      addFormula('Semanas brutas',`SUM('1.txt'!D2:D${formulaEndRow})`,periodSums[0]);
+      addFormula('Licencias',`SUM('1.txt'!E2:E${formulaEndRow})`,periodSums[1]);
+      addFormula('Semanas simultáneas',`SUM('1.txt'!F2:F${formulaEndRow})`,periodSums[2]);
+      const capturedRow=addFormula('Semanas capturadas en 1.txt',`SUM('1.txt'!G2:G${formulaEndRow})`,periodSums[3]);
+      const reportValue=localeNumber(summary.reportedWeeks);
+      summarySheet.push(['Semanas reportadas en la historia',reportValue??'']);
+      const reportedRow=summarySheet.length;
+      if(reportValue!==null)addFormula('Diferencia frente a la historia (capturadas menos reportadas)',`B${capturedRow}-B${reportedRow}`,periodSums[3]-reportValue);
+      const recognized=localeNumber(data.resolution?.weeks);
+      summarySheet.push(['Semanas reconocidas en la resolución',recognized??'']);
+      const recognizedRow=summarySheet.length;
+      if(recognized!==null)addFormula('Diferencia frente a la resolución (capturadas menos reconocidas)',`B${capturedRow}-B${recognizedRow}`,periodSums[3]-recognized);
+      if(data.weekComparison?.rows?.length){
+        summarySheet.push(['',''],['Conciliación de semanas del PDF','','','',''],['Control','PDF / fórmula','Capturado','Diferencia','Resolución (semanas)']);
+        for(const row of data.weekComparison.rows){
+          const label=String(row[0]??''),isGrandTotal=/\[26\]|1\.txt final/i.test(label),expected=localeNumber(row[1]),captured=localeNumber(row[2]),diff=localeNumber(row[3]);
+          if(isGrandTotal){
+            const outputRow=summarySheet.length+1,formula=`SUM('1.txt'!G2:G${formulaEndRow})`;
+            summarySheet.push([label,expected??'',formulaCell(formula,periodSums[3]),formulaCell(`C${outputRow}-B${outputRow}`,expected===null?0:periodSums[3]-expected),recognized??'']);
+          }else summarySheet.push([label,expected??row[1]??'',captured??row[2]??'',diff??row[3]??'',/total/i.test(label)?(recognized??''):0]);
+        }
+      }
+    }
+    const sheets=isColpensiones?[['Resumen',summarySheet,{widths:[58,26,20,18,22],freezeHeader:false,numericColumns:[1,2,3,4]}],['0.txt',info,{widths:[42,68]}],['1.txt',detail,{periods:true,widths:[15,15,20,14,14,16,16],autoFilter:true}]]:[['Información 0.txt',info,{widths:[42,68]}],['Periodos 1.txt',detail,{periods:true,widths:[15,15,20,14,14,16,16],autoFilter:true}]];
+    const contentOverrides=sheets.map((_,index)=>`<Override PartName="/xl/worksheets/sheet${index+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('');
+    const sheetNodes=sheets.map(([name],index)=>`<sheet name="${escXml(name)}" sheetId="${index+1}" r:id="rId${index+1}"/>`).join('');
+    const sheetRelationships=sheets.map((_,index)=>`<Relationship Id="rId${index+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${index+1}.xml"/>`).join('');
+    const sheetXml=sheets.map(([name,rows,options],index)=>[`xl/worksheets/sheet${index+1}.xml`,worksheet(rows,options)]);
     const files=[
-      ['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+      ['[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${contentOverrides}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
       ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
-      ['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets><sheet name="Información 0.txt" sheetId="1" r:id="rId1"/><sheet name="Periodos 1.txt" sheetId="2" r:id="rId2"/></sheets></workbook>'],
-      ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
-      ['xl/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF087F82"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
-      ['xl/worksheets/sheet1.xml',worksheet(info,false)],['xl/worksheets/sheet2.xml',worksheet(detail,true)]
+      ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${sheetNodes}</sheets><calcPr calcId="191029" calcMode="auto" fullCalcOnLoad="1" forceFullCalc="1"/></workbook>`],
+      ['xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheetRelationships}<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+      ['xl/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="#,##0.00"/><numFmt numFmtId="166" formatCode="#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF087F82"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
+      ...sheetXml
     ];
     return {blob:new Blob([zip(files)],{type:mime}),rows:periods.length};
   }

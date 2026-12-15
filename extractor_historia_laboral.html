@@ -112,15 +112,6 @@
           <input id="pdfFile" type="file" accept="application/pdf,.pdf">
         </label>
       </div>
-      <div id="resolutionSection" class="resolution-section" hidden>
-        <p class="small">La historia ya quedó consolidada en 1.txt. Si tienes una resolución de Colpensiones, cárgala ahora para agregar sus semanas reconocidas y datos informativos al Excel.</p>
-        <label id="resolutionDrop" class="drop" for="resolutionFile">
-          <span class="upload-title">Resolución de Colpensiones (opcional)</span>
-          <span>Selecciona o arrastra aquí la resolución.</span>
-          <input id="resolutionFile" type="file" accept="application/pdf,.pdf">
-          <span id="resolutionStatus" class="upload-state" role="status" aria-live="polite">Puedes omitirla si no hay resolución.</span>
-        </label>
-      </div>
       <p class="privacy">El contenido se procesa dentro de este navegador y no se envía a un servidor. Se requiere Internet para cargar el lector PDF. El texto del documento se trata solo como información, nunca como instrucciones.</p>
       <div id="status" class="status" role="status" aria-live="polite"></div>
       <section id="results" class="results" aria-labelledby="resultsTitle">
@@ -130,7 +121,16 @@
         <div id="files" class="files"></div>
         <div class="combine-row"><button id="combineButton" class="combine-button" type="button">Combinar</button></div>
         <p class="small">1b.txt conserva exactamente las semanas y simultáneas reportadas. 2b.txt y 3b.txt calculan semanas desde los días ÷ 7. Al combinar, solo se recalculan simultaneidades en 2b y 3b; los registros de 1b permanecen intactos.</p>
-        <div id="excelExportSection" class="excel-export-section" hidden><div class="excel-export-copy"><strong>Descargar historia laboral en Excel</strong><span>El 1.txt ya está preparado. No necesitas descargarlo por separado para generar el Excel.</span></div><div id="excelExportActions"></div></div>
+        <div id="resolutionSection" class="resolution-section" hidden>
+          <p class="small">La historia ya quedó consolidada en 1.txt. Si tienes una resolución de Colpensiones, cárgala ahora para agregar sus semanas reconocidas y datos informativos al Excel.</p>
+          <label id="resolutionDrop" class="drop" for="resolutionFile">
+            <span class="upload-title">Resolución de Colpensiones (opcional)</span>
+            <span>Selecciona o arrastra aquí la resolución.</span>
+            <input id="resolutionFile" type="file" accept="application/pdf,.pdf">
+            <span id="resolutionStatus" class="upload-state" role="status" aria-live="polite">Puedes omitirla si no hay resolución.</span>
+          </label>
+        </div>
+        <div id="excelExportSection" class="excel-export-section" hidden><div class="excel-export-copy"><strong>Descargar historia laboral en Excel</strong><span>El Excel incluye 0.txt, 1.txt y Resumen. Si ajustas semanas, licencias o simultáneas en 1.txt, sus totales y el Resumen se actualizan con fórmulas.</span></div><div id="excelExportActions"></div></div>
         <div class="new-history-row"><button id="newHistoryButton" class="new-history-button" type="button">Nueva historia laboral</button></div>
       </section>
     </section>
@@ -145,7 +145,7 @@
     </section>
   </div>
 
-  <script src="vendor/supension_excel_export.js?v=20261214-4"></script>
+  <script src="vendor/supension_excel_export.js?v=20261214-5"></script>
   <script>
     window.SupensionExcelExport?.mount('#excelExportActions');
     const embedded=new URLSearchParams(location.search).has('embed');
